@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-14)
 
 The first version: a port of the Ruby gem gfc64, with the same results as
 version 1.1.1 of the gem.
