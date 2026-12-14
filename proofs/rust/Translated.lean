@@ -21,12 +21,12 @@ set_option maxRecDepth 2048
 namespace gfc64
 
 /-- Trait declaration: [gfc64::proved::RoundFunction]
-    Source: 'src/proved.rs', lines 8:0-10:1 -/
+    Source: 'src/proved.rs', lines 9:0-11:1 -/
 structure proved.RoundFunction (Self : Type _) where
   value : Self → Std.Usize → Std.U32 → Result Std.U32
 
 /-- [gfc64::proved::feistel_encrypt]: loop body 0:
-    Source: 'src/proved.rs', lines 18:4-23:5 -/
+    Source: 'src/proved.rs', lines 19:4-24:5 -/
 @[rust_loop_body]
 def proved.feistel_encrypt_loop.body
   {F : Type _} (RoundFunctionInst : proved.RoundFunction F) (f : F)
@@ -46,7 +46,7 @@ def proved.feistel_encrypt_loop.body
   else ok (done (left, right))
 
 /-- [gfc64::proved::feistel_encrypt]: loop 0:
-    Source: 'src/proved.rs', lines 18:4-23:5 -/
+    Source: 'src/proved.rs', lines 19:4-24:5 -/
 @[rust_loop]
 def proved.feistel_encrypt_loop
   {F : Type _} (RoundFunctionInst : proved.RoundFunction F) (f : F)
@@ -60,7 +60,7 @@ def proved.feistel_encrypt_loop
     (left, right, round)
 
 /-- [gfc64::proved::feistel_encrypt]:
-    Source: 'src/proved.rs', lines 13:0-25:1 -/
+    Source: 'src/proved.rs', lines 14:0-26:1 -/
 def proved.feistel_encrypt
   {F : Type _} (RoundFunctionInst : proved.RoundFunction F) (f : F)
   (rounds : Std.Usize) (half_bits : Std.U32) (number : Std.U64) :
@@ -77,7 +77,7 @@ def proved.feistel_encrypt
   ok (i1 ||| right1)
 
 /-- [gfc64::proved::feistel_decrypt]: loop body 0:
-    Source: 'src/proved.rs', lines 33:4-38:5 -/
+    Source: 'src/proved.rs', lines 34:4-39:5 -/
 @[rust_loop_body]
 def proved.feistel_decrypt_loop.body
   {F : Type _} (RoundFunctionInst : proved.RoundFunction F) (f : F)
@@ -96,7 +96,7 @@ def proved.feistel_decrypt_loop.body
   else ok (done (left, right))
 
 /-- [gfc64::proved::feistel_decrypt]: loop 0:
-    Source: 'src/proved.rs', lines 33:4-38:5 -/
+    Source: 'src/proved.rs', lines 34:4-39:5 -/
 @[rust_loop]
 def proved.feistel_decrypt_loop
   {F : Type _} (RoundFunctionInst : proved.RoundFunction F) (f : F)
@@ -109,7 +109,7 @@ def proved.feistel_decrypt_loop
     (left, right, round)
 
 /-- [gfc64::proved::feistel_decrypt]:
-    Source: 'src/proved.rs', lines 28:0-40:1 -/
+    Source: 'src/proved.rs', lines 29:0-41:1 -/
 def proved.feistel_decrypt
   {F : Type _} (RoundFunctionInst : proved.RoundFunction F) (f : F)
   (rounds : Std.Usize) (half_bits : Std.U32) (number : Std.U64) :
@@ -125,12 +125,12 @@ def proved.feistel_decrypt
   ok (i1 ||| right1)
 
 /-- Trait declaration: [gfc64::proved::Step]
-    Source: 'src/proved.rs', lines 43:0-46:1 -/
+    Source: 'src/proved.rs', lines 44:0-47:1 -/
 structure proved.Step (Self : Type _) (Self_Error : Type _) where
   step : Self → Std.U128 → Result (core.result.Result Std.U128 Self_Error)
 
 /-- [gfc64::proved::walk]: loop body 0:
-    Source: 'src/proved.rs', lines 52:4-56:1 -/
+    Source: 'src/proved.rs', lines 53:4-57:1 -/
 @[rust_loop_body]
 def proved.walk_loop.body
   {S : Type _} {Clause0_Error : Type _} (StepInst : proved.Step S
@@ -151,7 +151,7 @@ def proved.walk_loop.body
   else ok (done (core.result.Result.Ok number))
 
 /-- [gfc64::proved::walk]: loop 0:
-    Source: 'src/proved.rs', lines 52:4-56:1 -/
+    Source: 'src/proved.rs', lines 53:4-57:1 -/
 @[rust_loop]
 def proved.walk_loop
   {S : Type _} {Clause0_Error : Type _} (StepInst : proved.Step S
@@ -163,7 +163,7 @@ def proved.walk_loop
     number
 
 /-- [gfc64::proved::walk]:
-    Source: 'src/proved.rs', lines 50:0-56:1 -/
+    Source: 'src/proved.rs', lines 51:0-57:1 -/
 def proved.walk
   {S : Type _} {Clause0_Error : Type _} (StepInst : proved.Step S
   Clause0_Error) (cipher : S) (max : Std.U128) (number : Std.U128) :
@@ -177,5 +177,487 @@ def proved.walk
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       Std.U128 (core.convert.FromSame Clause0_Error) residual
+
+/-- [gfc64::proved::polynomial]:
+    Source: 'src/proved.rs', lines 60:0-71:1 -/
+def proved.polynomial (base : Std.U32) : Result (Option Std.U32) := do
+  match base with
+  | 4#uscalar => ok (some 7#u32)
+  | 8#uscalar => ok (some 11#u32)
+  | 16#uscalar => ok (some 19#u32)
+  | 32#uscalar => ok (some 37#u32)
+  | 64#uscalar => ok (some 67#u32)
+  | 128#uscalar => ok (some 131#u32)
+  | 256#uscalar => ok (some 283#u32)
+  | _ => ok none
+
+/-- [gfc64::proved::double]:
+    Source: 'src/proved.rs', lines 74:0-77:1 -/
+def proved.double
+  (base : Std.U32) (polynomial : Std.U32) (x : Std.U32) : Result Std.U32 := do
+  let doubled ← x <<< 1#i32
+  if doubled >= base
+  then ok (doubled ^^^ polynomial)
+  else ok doubled
+
+/-- [gfc64::proved::damm]: loop body 0:
+    Source: 'src/proved.rs', lines 84:4-87:5 -/
+@[rust_loop_body]
+def proved.damm_loop.body
+  (base : Std.U32) (polynomial : Std.U32) (digits : Slice Std.U32)
+  (length : Std.Usize) (sum : Std.U32) («at» : Std.Usize) :
+  Result (ControlFlow (Std.U32 × Std.Usize) Std.U32)
+  := do
+  if «at» < length
+  then
+    let i ← proved.double base polynomial sum
+    let i1 ← Slice.index_usize digits «at»
+    let sum1 ← lift (i ^^^ i1)
+    let at1 ← «at» + 1#usize
+    ok (cont (sum1, at1))
+  else ok (done sum)
+
+/-- [gfc64::proved::damm]: loop 0:
+    Source: 'src/proved.rs', lines 84:4-87:5 -/
+@[rust_loop]
+def proved.damm_loop
+  (base : Std.U32) (polynomial : Std.U32) (digits : Slice Std.U32)
+  (length : Std.Usize) (sum : Std.U32) («at» : Std.Usize) :
+  Result Std.U32
+  := do
+  loop
+    (fun (sum1, at1) => proved.damm_loop.body base polynomial digits length
+      sum1 at1)
+    (sum, «at»)
+
+/-- [gfc64::proved::damm]:
+    Source: 'src/proved.rs', lines 81:0-89:1 -/
+@[reducible]
+def proved.damm
+  (base : Std.U32) (polynomial : Std.U32) (digits : Slice Std.U32)
+  (length : Std.Usize) :
+  Result Std.U32
+  := do
+  proved.damm_loop base polynomial digits length 0#u32 0#usize
+
+/-- [gfc64::proved::write_digits]: loop body 0:
+    Source: 'src/proved.rs', lines 95:4-99:5 -/
+@[rust_loop_body]
+def proved.write_digits_loop.body
+  (base : Std.U32) (digits : Slice Std.U32) (rest : Std.U128)
+  («at» : Std.Usize) :
+  Result (ControlFlow ((Slice Std.U32) × Std.U128 × Std.Usize) (Slice
+    Std.U32))
+  := do
+  if «at» > 0#usize
+  then
+    let at1 ← «at» - 1#usize
+    let i ← lift (UScalar.cast .U128 base)
+    let i1 ← rest % i
+    let i2 ← lift (UScalar.cast .U32 i1)
+    let s ← Slice.update digits at1 i2
+    let i3 ← lift (UScalar.cast .U128 base)
+    let rest1 ← rest / i3
+    ok (cont (s, rest1, at1))
+  else ok (done digits)
+
+/-- [gfc64::proved::write_digits]: loop 0:
+    Source: 'src/proved.rs', lines 95:4-99:5 -/
+@[rust_loop]
+def proved.write_digits_loop
+  (base : Std.U32) (digits : Slice Std.U32) (rest : Std.U128)
+  («at» : Std.Usize) :
+  Result (Slice Std.U32)
+  := do
+  loop
+    (fun (digits1, rest1, at1) => proved.write_digits_loop.body base digits1
+      rest1 at1)
+    (digits, rest, «at»)
+
+/-- [gfc64::proved::write_digits]:
+    Source: 'src/proved.rs', lines 92:0-100:1 -/
+@[reducible]
+def proved.write_digits
+  (base : Std.U32) (number : Std.U128) (digits : Slice Std.U32)
+  (length : Std.Usize) :
+  Result (Slice Std.U32)
+  := do
+  proved.write_digits_loop base digits number length
+
+/-- [gfc64::proved::read_digits]: loop body 0:
+    Source: 'src/proved.rs', lines 106:4-113:1 -/
+@[rust_loop_body]
+def proved.read_digits_loop.body
+  (base : Std.U32) (max : Std.U128) (digits : Slice Std.U32)
+  (length : Std.Usize) (number : Std.U128) («at» : Std.Usize) :
+  Result (ControlFlow (Std.U128 × Std.Usize) (Option Std.U128))
+  := do
+  if «at» < length
+  then
+    let i ← lift (UScalar.cast .U128 base)
+    let o ← lift (U128.checked_mul number i)
+    match o with
+    | none => ok (done none)
+    | some shifted =>
+      let i1 ← Slice.index_usize digits «at»
+      let i2 ← lift (UScalar.cast .U128 i1)
+      let o1 ← lift (U128.checked_add shifted i2)
+      match o1 with
+      | none => ok (done none)
+      | some sum => let at1 ← «at» + 1#usize
+                    ok (cont (sum, at1))
+  else if number <= max
+       then ok (done (some number))
+       else ok (done none)
+
+/-- [gfc64::proved::read_digits]: loop 0:
+    Source: 'src/proved.rs', lines 106:4-113:1 -/
+@[rust_loop]
+def proved.read_digits_loop
+  (base : Std.U32) (max : Std.U128) (digits : Slice Std.U32)
+  (length : Std.Usize) (number : Std.U128) («at» : Std.Usize) :
+  Result (Option Std.U128)
+  := do
+  loop
+    (fun (number1, at1) => proved.read_digits_loop.body base max digits length
+      number1 at1)
+    (number, «at»)
+
+/-- [gfc64::proved::read_digits]:
+    Source: 'src/proved.rs', lines 103:0-113:1 -/
+@[reducible]
+def proved.read_digits
+  (base : Std.U32) (max : Std.U128) (digits : Slice Std.U32)
+  (length : Std.Usize) :
+  Result (Option Std.U128)
+  := do
+  proved.read_digits_loop base max digits length 0#u128 0#usize
+
+/-- Trait declaration: [gfc64::proved::Values]
+    Source: 'src/proved.rs', lines 116:0-118:1 -/
+structure proved.Values (Self : Type _) where
+  value : Self → Char → Result (Option Std.U32)
+
+/-- [gfc64::proved::Layout]
+    Source: 'src/proved.rs', lines 121:0-136:1 -/
+structure proved.Layout (V : Type _) where
+  chars : Slice Char
+  base : Std.U32
+  max : Std.U128
+  length : Std.Usize
+  values : V
+  groups : Slice Std.Usize
+  separator : Slice Char
+  ignore : Slice Char
+  check : Option Std.U32
+
+/-- [gfc64::proved::Misread]
+    Source: 'src/proved.rs', lines 139:0-145:1 -/
+@[discriminant isize]
+inductive proved.Misread where
+| Length : Std.Usize → proved.Misread
+| Character : Char → proved.Misread
+| Check : proved.Misread
+| TooLarge : proved.Misread
+
+/-- [gfc64::proved::push_all]: loop body 0:
+    Source: 'src/proved.rs', lines 149:4-152:5 -/
+@[rust_loop_body]
+def proved.push_all_loop.body
+  (chars : Slice Char) (out : alloc.vec.Vec Char) («at» : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Char) × Std.Usize) (alloc.vec.Vec Char))
+  := do
+  let i := Slice.len chars
+  if «at» < i
+  then
+    let c ← Slice.index_usize chars «at»
+    let out1 ← alloc.vec.Vec.push out c
+    let at1 ← «at» + 1#usize
+    ok (cont (out1, at1))
+  else ok (done out)
+
+/-- [gfc64::proved::push_all]: loop 0:
+    Source: 'src/proved.rs', lines 149:4-152:5 -/
+@[rust_loop]
+def proved.push_all_loop
+  (out : alloc.vec.Vec Char) (chars : Slice Char) («at» : Std.Usize) :
+  Result (alloc.vec.Vec Char)
+  := do
+  loop
+    (fun (out1, at1) => proved.push_all_loop.body chars out1 at1)
+    (out, «at»)
+
+/-- [gfc64::proved::push_all]:
+    Source: 'src/proved.rs', lines 147:0-153:1 -/
+@[reducible]
+def proved.push_all
+  (out : alloc.vec.Vec Char) (chars : Slice Char) :
+  Result (alloc.vec.Vec Char)
+  := do
+  proved.push_all_loop out chars 0#usize
+
+/-- [gfc64::proved::write_groups]: loop body 0:
+    Source: 'src/proved.rs', lines 161:4-172:5 -/
+@[rust_loop_body]
+def proved.write_groups_loop.body
+  (chars : Slice Char) (groups : Slice Std.Usize) (separator : Slice Char)
+  (digits : Slice Std.U32) (out : alloc.vec.Vec Char) (group : Std.Usize)
+  (filled : Std.Usize) («at» : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Char) × Std.Usize × Std.Usize ×
+    Std.Usize) (alloc.vec.Vec Char))
+  := do
+  let i := Slice.len digits
+  if «at» < i
+  then
+    let i1 := Slice.len groups
+    let (out1, group1, filled1) ←
+      if group < i1
+      then
+        do
+        let i2 ← Slice.index_usize groups group
+        if filled = i2
+        then
+          let out2 ← proved.push_all out separator
+          let i3 ← group + 1#usize
+          let i4 := Slice.len groups
+          let i5 ← if i3 < i4
+                     then ok i3
+                     else ok group
+          ok (out2, i5, 0#usize)
+        else ok (out, group, filled)
+      else ok (out, group, filled)
+    let i2 ← Slice.index_usize digits «at»
+    let i3 ← lift (UScalar.cast .Usize i2)
+    let c ← Slice.index_usize chars i3
+    let out2 ← alloc.vec.Vec.push out1 c
+    let filled2 ← filled1 + 1#usize
+    let at1 ← «at» + 1#usize
+    ok (cont (out2, group1, filled2, at1))
+  else ok (done out)
+
+/-- [gfc64::proved::write_groups]: loop 0:
+    Source: 'src/proved.rs', lines 161:4-172:5 -/
+@[rust_loop]
+def proved.write_groups_loop
+  (chars : Slice Char) (groups : Slice Std.Usize) (separator : Slice Char)
+  (digits : Slice Std.U32) (out : alloc.vec.Vec Char) (group : Std.Usize)
+  (filled : Std.Usize) («at» : Std.Usize) :
+  Result (alloc.vec.Vec Char)
+  := do
+  loop
+    (fun (out1, group1, filled1, at1) => proved.write_groups_loop.body chars
+      groups separator digits out1 group1 filled1 at1)
+    (out, group, filled, «at»)
+
+/-- [gfc64::proved::write_groups]:
+    Source: 'src/proved.rs', lines 156:0-174:1 -/
+@[reducible]
+def proved.write_groups
+  (chars : Slice Char) (groups : Slice Std.Usize) (separator : Slice Char)
+  (digits : Slice Std.U32) :
+  Result (alloc.vec.Vec Char)
+  := do
+  proved.write_groups_loop chars groups separator digits (alloc.vec.Vec.new
+    Char) 0#usize 0#usize 0#usize
+
+/-- [gfc64::proved::write_code]:
+    Source: 'src/proved.rs', lines 177:0-190:1 -/
+def proved.write_code
+  {V : Type _} (layout : proved.Layout V) (number : Std.U128) :
+  Result (Option (alloc.vec.Vec Char))
+  := do
+  if number > layout.max
+  then ok none
+  else
+    let digits ←
+      alloc.vec.from_elem_global core.clone.CloneU32 0#u32 layout.length
+    let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut digits)
+    let s1 ← proved.write_digits layout.base number s layout.length
+    match layout.check with
+    | none =>
+      let digits1 := deref_mut_back s1
+      let s2 := alloc.vec.Vec.deref digits1
+      let v ←
+        proved.write_groups layout.chars layout.groups layout.separator s2
+      ok (some v)
+    | some polynomial =>
+      let digits1 := deref_mut_back s1
+      let s2 := alloc.vec.Vec.deref digits1
+      let sum ← proved.damm layout.base polynomial s2 layout.length
+      let i ← proved.double layout.base polynomial sum
+      let digits2 ← alloc.vec.Vec.push digits1 i
+      let s3 := alloc.vec.Vec.deref digits2
+      let v ←
+        proved.write_groups layout.chars layout.groups layout.separator s3
+      ok (some v)
+
+/-- [gfc64::proved::contains]: loop body 0:
+    Source: 'src/proved.rs', lines 194:4-201:1 -/
+@[rust_loop_body]
+def proved.contains_loop.body
+  (chars : Slice Char) (c : Char) («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len chars
+  if «at» < i
+  then
+    let c1 ← Slice.index_usize chars «at»
+    if c1 = c
+    then ok (done true)
+    else let at1 ← «at» + 1#usize
+         ok (cont at1)
+  else ok (done false)
+
+/-- [gfc64::proved::contains]: loop 0:
+    Source: 'src/proved.rs', lines 194:4-201:1 -/
+@[rust_loop]
+def proved.contains_loop
+  (chars : Slice Char) (c : Char) («at» : Std.Usize) : Result Bool := do
+  loop
+    (fun at1 => proved.contains_loop.body chars c at1)
+    «at»
+
+/-- [gfc64::proved::contains]:
+    Source: 'src/proved.rs', lines 192:0-201:1 -/
+@[reducible]
+def proved.contains (chars : Slice Char) (c : Char) : Result Bool := do
+  proved.contains_loop chars c 0#usize
+
+/-- [gfc64::proved::keep]: loop body 0:
+    Source: 'src/proved.rs', lines 207:4-212:5 -/
+@[rust_loop_body]
+def proved.keep_loop.body
+  (ignore : Slice Char) (code : Slice Char) (kept : alloc.vec.Vec Char)
+  («at» : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Char) × Std.Usize) (alloc.vec.Vec Char))
+  := do
+  let i := Slice.len code
+  if «at» < i
+  then
+    let c ← Slice.index_usize code «at»
+    let b ← proved.contains ignore c
+    let kept1 ← if b
+                  then ok kept
+                  else alloc.vec.Vec.push kept c
+    let at1 ← «at» + 1#usize
+    ok (cont (kept1, at1))
+  else ok (done kept)
+
+/-- [gfc64::proved::keep]: loop 0:
+    Source: 'src/proved.rs', lines 207:4-212:5 -/
+@[rust_loop]
+def proved.keep_loop
+  (ignore : Slice Char) (code : Slice Char) (kept : alloc.vec.Vec Char)
+  («at» : Std.Usize) :
+  Result (alloc.vec.Vec Char)
+  := do
+  loop
+    (fun (kept1, at1) => proved.keep_loop.body ignore code kept1 at1)
+    (kept, «at»)
+
+/-- [gfc64::proved::keep]:
+    Source: 'src/proved.rs', lines 204:0-214:1 -/
+@[reducible]
+def proved.keep
+  (ignore : Slice Char) (code : Slice Char) : Result (alloc.vec.Vec Char) := do
+  proved.keep_loop ignore code (alloc.vec.Vec.new Char) 0#usize
+
+/-- [gfc64::proved::read_values]: loop body 0:
+    Source: 'src/proved.rs', lines 220:4-228:1 -/
+@[rust_loop_body]
+def proved.read_values_loop.body
+  {V : Type _} (ValuesInst : proved.Values V) (values : V) (chars : Slice Char)
+  (digits : alloc.vec.Vec Std.U32) («at» : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U32) × Std.Usize)
+    (core.result.Result (alloc.vec.Vec Std.U32) Char))
+  := do
+  let i := Slice.len chars
+  if «at» < i
+  then
+    let c ← Slice.index_usize chars «at»
+    let o ← ValuesInst.value values c
+    match o with
+    | none => ok (done (core.result.Result.Err c))
+    | some digit =>
+      let digits1 ← alloc.vec.Vec.push digits digit
+      let at1 ← «at» + 1#usize
+      ok (cont (digits1, at1))
+  else ok (done (core.result.Result.Ok digits))
+
+/-- [gfc64::proved::read_values]: loop 0:
+    Source: 'src/proved.rs', lines 220:4-228:1 -/
+@[rust_loop]
+def proved.read_values_loop
+  {V : Type _} (ValuesInst : proved.Values V) (values : V) (chars : Slice Char)
+  (digits : alloc.vec.Vec Std.U32) («at» : Std.Usize) :
+  Result (core.result.Result (alloc.vec.Vec Std.U32) Char)
+  := do
+  loop
+    (fun (digits1, at1) => proved.read_values_loop.body ValuesInst values chars
+      digits1 at1)
+    (digits, «at»)
+
+/-- [gfc64::proved::read_values]:
+    Source: 'src/proved.rs', lines 217:0-228:1 -/
+@[reducible]
+def proved.read_values
+  {V : Type _} (ValuesInst : proved.Values V) (values : V) (chars : Slice Char)
+  :
+  Result (core.result.Result (alloc.vec.Vec Std.U32) Char)
+  := do
+  proved.read_values_loop ValuesInst values chars (alloc.vec.Vec.new Std.U32)
+    0#usize
+
+/-- [gfc64::proved::read_code]:
+    Source: 'src/proved.rs', lines 231:0-254:1 -/
+def proved.read_code
+  {V : Type _} (ValuesInst : proved.Values V) (layout : proved.Layout V)
+  (code : Slice Char) :
+  Result (core.result.Result Std.U128 proved.Misread)
+  := do
+  let kept ← proved.keep layout.ignore code
+  match layout.check with
+  | none =>
+    let i := alloc.vec.Vec.len kept
+    if i != layout.length
+    then
+      let i1 := alloc.vec.Vec.len kept
+      ok (core.result.Result.Err (proved.Misread.Length i1))
+    else
+      let s := alloc.vec.Vec.deref kept
+      let r ← proved.read_values ValuesInst layout.values s
+      match r with
+      | core.result.Result.Ok digits =>
+        let s1 := alloc.vec.Vec.deref digits
+        let o ← proved.read_digits layout.base layout.max s1 layout.length
+        match o with
+        | none => ok (core.result.Result.Err proved.Misread.TooLarge)
+        | some number => ok (core.result.Result.Ok number)
+      | core.result.Result.Err c =>
+        ok (core.result.Result.Err (proved.Misread.Character c))
+  | some polynomial =>
+    let expected ← layout.length + 1#usize
+    let i := alloc.vec.Vec.len kept
+    if i != expected
+    then
+      let i1 := alloc.vec.Vec.len kept
+      ok (core.result.Result.Err (proved.Misread.Length i1))
+    else
+      let s := alloc.vec.Vec.deref kept
+      let r ← proved.read_values ValuesInst layout.values s
+      match r with
+      | core.result.Result.Ok digits =>
+        let s1 := alloc.vec.Vec.deref digits
+        let i1 ← proved.damm layout.base polynomial s1 expected
+        if i1 != 0#u32
+        then ok (core.result.Result.Err proved.Misread.Check)
+        else
+          let s2 := alloc.vec.Vec.deref digits
+          let o ← proved.read_digits layout.base layout.max s2 layout.length
+          match o with
+          | none => ok (core.result.Result.Err proved.Misread.TooLarge)
+          | some number => ok (core.result.Result.Ok number)
+      | core.result.Result.Err c =>
+        ok (core.result.Result.Err (proved.Misread.Character c))
 
 end gfc64

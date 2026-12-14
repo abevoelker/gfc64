@@ -130,6 +130,7 @@ structure Format.Sound (f : Format) : Prop where
   base : 2 ≤ f.base
   max : f.max < f.base ^ f.length
   value : ∀ i (h : i < f.chars.length), f.value f.chars[i] = some i
+  value_lt : ∀ c v, f.value c = some v → v < f.base
   kept : ∀ c ∈ f.chars, f.ignore.contains c = false
   field : ∀ p, f.check = some p → Check.Field f.base p
 
@@ -184,6 +185,46 @@ theorem addAliases_lookup {fold : Char → String} {aliases : List (Char × Char
         cases hnew
       simp only [List.lookup, hne, hv]
 
+theorem charValues_lt {fold : Char → String} {cs : List Char} {i values}
+    (h : charValues fold i cs = some values) (s : String) (v : Nat) (hv : values.lookup s = some v) :
+    v < i + cs.length := by
+  induction cs generalizing i values with
+  | nil => simp only [charValues, Option.some.injEq] at h; subst h; simp at hv
+  | cons c cs ih =>
+    simp only [charValues] at h
+    split at h
+    · cases h
+    · rename_i rest hrest
+      split at h
+      · cases h
+      · injection h with h; subst h
+        simp only [List.lookup] at hv
+        simp only [List.length_cons]
+        split at hv
+        · injection hv with hv; omega
+        · have := ih hrest hv; omega
+
+theorem addAliases_lt {fold : Char → String} {aliases : List (Char × Char)} {values result} {n : Nat}
+    (h : addAliases fold values aliases = some result) (hn : ∀ s v, values.lookup s = some v → v < n)
+    (s : String) (v : Nat) (hv : result.lookup s = some v) : v < n := by
+  induction aliases generalizing values with
+  | nil => simp only [addAliases, Option.some.injEq] at h; subst h; exact hn s v hv
+  | cons a more ih =>
+    obtain ⟨alias, target⟩ := a
+    simp only [addAliases] at h
+    split at h
+    · cases h
+    · split at h
+      · exact ih h hn
+      · cases h
+    · rename_i w hw _
+      refine ih h ?_
+      intro t u hu
+      simp only [List.lookup] at hu
+      split at hu
+      · injection hu with hu; subst hu; exact hn _ _ hw
+      · exact hn _ _ hu
+
 theorem build_sound {o : Options} {f : Format} (h : build o = some f) : f.Sound := by
   unfold build at h
   split at h
@@ -202,6 +243,11 @@ theorem build_sound {o : Options} {f : Format} (h : build o = some f) : f.Sound 
     have := charValues_lookup hvalues i hi
     rw [Nat.zero_add] at this
     exact addAliases_lookup hresult _ _ this
+  have hlt : ∀ c v, result.lookup (o.fold c) = some v → v < o.chars.length := by
+    intro c v hcv
+    refine addAliases_lt hresult (fun s w hw => ?_) _ v hcv
+    have := charValues_lt hvalues s w hw
+    omega
   have hk : ∀ c ∈ o.chars, ((o.ignore ++ o.separator).filter (fun c => !o.chars.contains c)).contains c = false := by
     intro c hc
     simp [hc]
@@ -210,14 +256,14 @@ theorem build_sound {o : Options} {f : Format} (h : build o = some f) : f.Sound 
   · simp only [Option.map_eq_some_iff] at h
     obtain ⟨p, hp, h⟩ := h
     subst h
-    refine ⟨hb, hm, hv, hk, ?_⟩
+    refine ⟨hb, hm, hv, hlt, hk, ?_⟩
     intro q hq
     simp only [Option.some.injEq] at hq
     subst hq
     exact Check.field hp
   · injection h with h
     subst h
-    exact ⟨hb, hm, hv, hk, by intro p hp; cases hp⟩
+    exact ⟨hb, hm, hv, hlt, hk, by intro p hp; cases hp⟩
 
 /-- Every separator character is dropped on reading, as long as the alphabet doesn't use it. -/
 theorem build_separator {o : Options} {f : Format} (h : build o = some f)
@@ -375,6 +421,76 @@ theorem read_swap (S : f.Sound) {p : Nat} (hp : f.check = some p) (xs ys : List 
   | some m =>
     exact absurd (Check.damm_swap (S.field p hp) xs ys a b hx hy ha hb
       ((read_damm hp h).trans (read_damm hp h').symm)) hab
+
+/-! The same for what is typed: a wrong character, or two swapped, among the characters that count. -/
+
+theorem mapM_lt (S : f.Sound) {cs : List Char} {ds} (h : cs.mapM f.value = some ds) : ∀ d ∈ ds, d < f.base := by
+  induction cs generalizing ds with
+  | nil => simp at h; subst h; simp
+  | cons c cs ih =>
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨v, hv, rest, hrest, rfl⟩ := h
+    intro d hd
+    rcases List.mem_cons.1 hd with rfl | hd
+    · exact S.value_lt c d hv
+    · exact ih hrest d hd
+
+theorem decode_digits (S : f.Sound) {code n} (h : f.decode code = some n) :
+    ∃ ds, (f.kept code).mapM f.value = some ds ∧ (∀ d ∈ ds, d < f.base) ∧ f.read ds = some n := by
+  unfold decode at h
+  by_cases hl : (f.kept code).length ≠ f.length + (if f.check.isSome then 1 else 0)
+  · rw [ite_eq_left hl] at h; cases h
+  · rw [ite_eq_right hl] at h
+    obtain ⟨ds, hds, hr⟩ := Option.bind_eq_some_iff.1 h
+    exact ⟨ds, hds, mapM_lt S hds, hr⟩
+
+theorem mapM_split {g : Char → Option Nat} {xs ys : List Char} {c : Char} {ds}
+    (h : (xs ++ c :: ys).mapM g = some ds) :
+    ∃ dx d dy, ds = dx ++ d :: dy ∧ xs.mapM g = some dx ∧ g c = some d ∧ ys.mapM g = some dy := by
+  simp only [List.mapM_append, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at h
+  obtain ⟨dx, hx, _, ⟨d, hd, dy, hy, rfl⟩, rfl⟩ := h
+  exact ⟨dx, d, dy, rfl, hx, hd, hy⟩
+
+/-- If a typed code is valid, it isn't with any one character that counts read as another. -/
+theorem decode_single (S : f.Sound) {p : Nat} (hp : f.check = some p) (code typo xs ys : List Char) (a b : Char)
+    (ha : f.kept code = xs ++ a :: ys) (hb : f.kept typo = xs ++ b :: ys) (hab : f.value a ≠ f.value b) {n}
+    (h : f.decode code = some n) : f.decode typo = none := by
+  cases h' : f.decode typo with
+  | none => rfl
+  | some m =>
+    obtain ⟨ds, hds, hlt, hr⟩ := decode_digits S h
+    obtain ⟨es, hes, hlt', hr'⟩ := decode_digits S h'
+    rw [ha] at hds; rw [hb] at hes
+    obtain ⟨dx, d, dy, rfl, hx, hd, hy⟩ := mapM_split hds
+    obtain ⟨dx', e, dy', rfl, hx', he, hy'⟩ := mapM_split hes
+    rw [hx] at hx'; rw [hy] at hy'; cases hx'; cases hy'
+    have := read_single S hp dx dy d e (fun x hx => hlt x (by simp [hx])) (fun x hx => hlt x (by simp [hx]))
+      (hlt d (by simp)) (hlt' e (by simp)) (fun hde => hab (by rw [hd, he, hde])) hr
+    rw [this] at hr'; cases hr'
+
+/-- If a typed code is valid, it isn't with two neighbouring characters that count swapped, unless they read the same. -/
+theorem decode_swap (S : f.Sound) {p : Nat} (hp : f.check = some p) (code typo xs ys : List Char) (a b : Char)
+    (ha : f.kept code = xs ++ a :: b :: ys) (hb : f.kept typo = xs ++ b :: a :: ys) (hab : f.value a ≠ f.value b) {n}
+    (h : f.decode code = some n) : f.decode typo = none := by
+  cases h' : f.decode typo with
+  | none => rfl
+  | some m =>
+    obtain ⟨ds, hds, hlt, hr⟩ := decode_digits S h
+    obtain ⟨es, hes, hlt', hr'⟩ := decode_digits S h'
+    rw [ha] at hds; rw [hb] at hes
+    obtain ⟨dx, d, r, rfl, hx, hd, hr1⟩ := mapM_split hds
+    obtain ⟨_, e, dy, rfl, h0, he, hy⟩ := mapM_split (xs := []) hr1
+    obtain ⟨dx', e', r', rfl, hx', he', hr2⟩ := mapM_split hes
+    obtain ⟨_, d', dy', rfl, h0', hd', hy'⟩ := mapM_split (xs := []) hr2
+    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h0 h0'
+    subst h0 h0'
+    rw [hx] at hx'; rw [hy] at hy'; rw [hd] at hd'; rw [he] at he'
+    cases hx'; cases hy'; cases hd'; cases he'
+    have := read_swap S hp dx dy d e (fun x hx => hlt x (by simp [hx])) (fun x hx => hlt x (by simp [hx]))
+      (hlt d (by simp)) (hlt e (by simp)) (fun hde => hab (by rw [hd, he, hde])) hr
+    simp only [List.nil_append] at hr'
+    rw [this] at hr'; cases hr'
 
 end Format
 end Gfc64

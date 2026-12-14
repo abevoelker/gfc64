@@ -1,12 +1,14 @@
 # The Rust code and the model
 
 The proofs in the folder above are about a model. These are about the Rust
-crate's own source: `rust/src/proved.rs`, the Feistel cipher's rounds and
-cycle walking, which the crate runs for every code.
+crate's own source: `rust/src/proved.rs`, which holds the Feistel cipher's
+rounds, cycle walking, and the writing and reading of codes. The crate runs
+it for every code.
 
 [Aeneas](https://github.com/AeneasVerif/aeneas) puts that file into Lean, as
 [`Translated.lean`](Translated.lean). [`RustProofs.lean`](RustProofs.lean)
-proves that it gives what the model gives:
+(the ciphers) and [`RustFormat.lean`](RustFormat.lean) (formats) prove that
+it gives what the model gives:
 
 | | Theorem |
 |---|---|
@@ -14,9 +16,18 @@ proves that it gives what the model gives:
 | Decrypting undoes encrypting | `feistel_round_trip` |
 | `walk` always ends, with the number the model's walk gives | `walk_spec` |
 | Walking back ends where the walk started | `walk_round_trip` |
+| `damm` and `polynomial`, the check character, give the model's | `damm_spec`, `polynomial_spec` |
+| `write_digits` and `read_digits` give the model's digits and number, or none when it is too large | `write_digits_spec`, `read_digits_spec` |
+| `write_code` gives the model's code, with its check character and groups | `write_code_spec` |
+| `read_code` gives a number just when the model does, and the same one | `read_code_spec` |
+| Every code that `write_code` writes, `read_code` reads back | `code_round_trip` |
+| With a check character, `read_code` refuses a valid code with one character wrong, or two different neighbours swapped | `code_single`, `code_swap` |
 
 Each also says that the code finishes, and that nothing in it overflows or
-panics. They hold for every key, number of rounds and width up to 64 bits.
+panics. The ones about ciphers hold for every key, number of rounds and width
+up to 64 bits; the ones about codes for every format the model accepts whose
+codes fit in memory. As in the model, reading back needs a separator made of
+characters outside the alphabet.
 
 ## What it rests on
 
@@ -26,9 +37,15 @@ panics. They hold for every key, number of rounds and width up to 64 bits.
   function (AES) and one pass of FF1 answer without panicking, the same way
   each time, and that FF1 is one-to-one, which the model proves of its own FF1
   and tests check of the crate's.
+- **How a format is set up.** The theorems about codes take for granted that
+  the `Layout` the crate hands over has the settings of a format the model
+  accepts, and that looking up a typed character answers what the model's
+  lookup does. Upper and lower case and look-alikes are settled there, with
+  text, Unicode and hash tables, which stay in `rust/src/format.rs`.
 
 The rest of the crate isn't covered: FF1's rounds (which use a big-number
-library), the key derivation, formats, the check character and prefixes.
+library), the key derivation, building a format from its options, which error
+a refused code gets, the strict and canonical forms of codes, and prefixes.
 Tests hold those to the Ruby version and the model, on fixed answers and on
 random ones (`compare/`).
 

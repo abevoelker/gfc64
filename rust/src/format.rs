@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use crate::error::Error;
+use crate::proved::{self, Layout, Misread, Values};
 
 /// Douglas Crockford's base32: digits and capitals without I, L, O, U.
 pub const CROCKFORD32: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -10,20 +11,6 @@ pub const CROCKFORD32: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 pub const BASE58: &str = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 /// The ten digits.
 pub const DECIMAL: &str = "0123456789";
-
-/// The irreducible polynomial of GF(2^k) used by the check character, for k from 2 to 8.
-fn polynomial(field_bits: u32) -> Option<u32> {
-    Some(match field_bits {
-        2 => 0b111,
-        3 => 0b1011,
-        4 => 0b1_0011,
-        5 => 0b10_0101,
-        6 => 0b100_0011,
-        7 => 0b1000_0011,
-        8 => 0b1_0001_1011,
-        _ => return None,
-    })
-}
 
 /// A fixed-length format over any alphabet: numbers up to a known size
 /// become strings of exactly one length, so codes line up and a missing or
@@ -54,6 +41,7 @@ pub struct Alphabet {
     case_sensitive: bool,
     groups: Vec<usize>,
     separator: String,
+    separator_chars: Vec<char>,
     ignore: Vec<char>,
     values: HashMap<String, u32>,
     /// The check character's polynomial, when codes end in one.
@@ -188,7 +176,7 @@ impl AlphabetBuilder {
             None => Vec::new(),
         };
         let check = match check {
-            true => Some(base.is_power_of_two().then(|| polynomial(base.trailing_zeros())).flatten().ok_or(Error::CheckUnsupported(chars.len()))?),
+            true => Some(proved::polynomial(base).ok_or(Error::CheckUnsupported(chars.len()))?),
             false => None,
         };
 
@@ -214,7 +202,8 @@ impl AlphabetBuilder {
                 dropped.push(c);
             }
         }
-        Ok(Alphabet { alphabet, chars, base, bits, length, max, case_sensitive, groups, separator, ignore: dropped, values, check })
+        let separator_chars = separator.chars().collect();
+        Ok(Alphabet { alphabet, chars, base, bits, length, max, case_sensitive, groups, separator, separator_chars, ignore: dropped, values, check })
     }
 }
 
@@ -319,51 +308,27 @@ impl Alphabet {
         if self.case_sensitive { c.to_string() } else { c.to_uppercase().collect() }
     }
 
-    /// Doubling in GF(2^k).
-    fn double(&self, polynomial: u32, x: u32) -> u32 {
-        let doubled = x.wrapping_shl(1);
-        if doubled >= self.base { doubled ^ polynomial } else { doubled }
-    }
-
-    /// Damm's algorithm over GF(2^k) with `x * y = 2x + y`: any one changed digit, or a swap of two neighbouring digits, changes the result.
-    fn damm(&self, polynomial: u32, digits: &[u32]) -> u32 {
-        digits.iter().fold(0, |sum, digit| self.double(polynomial, sum) ^ digit)
+    /// This format as the proved code takes it.
+    fn layout(&self) -> Layout<'_, Self> {
+        Layout {
+            chars: &self.chars,
+            base: self.base,
+            max: self.max,
+            length: self.length,
+            values: self,
+            groups: &self.groups,
+            separator: &self.separator_chars,
+            ignore: &self.ignore,
+            check: self.check,
+        }
     }
 
     /// The code for a number: fixed length, zero-padded, with the check
     /// character and separators this format has. An error above
     /// [`max`](Self::max).
     pub fn encode(&self, number: impl Into<u128>) -> Result<String, Error> {
-        let number = number.into();
-        if number > self.max {
-            return Err(Error::OutOfRange { max: self.max });
-        }
-        let base = u128::from(self.base);
-        let mut digits = vec![0_u32; self.length];
-        let mut rest = number;
-        for slot in digits.iter_mut().rev() {
-            *slot = u32::try_from(rest.checked_rem(base).unwrap_or(0)).unwrap_or(0);
-            rest = rest.checked_div(base).unwrap_or(0);
-        }
-        if let Some(polynomial) = self.check {
-            // The digit that brings the running value to zero.
-            digits.push(self.double(polynomial, self.damm(polynomial, &digits)));
-        }
-        let mut out = String::new();
-        let mut sizes = self.groups.iter().copied();
-        let mut size = sizes.next();
-        let mut filled = 0_usize;
-        for digit in digits {
-            if size.is_some_and(|size| filled == size) {
-                out.push_str(&self.separator);
-                size = sizes.next().or(size);
-                filled = 0;
-            }
-            // Every digit is below the alphabet's size.
-            out.extend(usize::try_from(digit).ok().and_then(|at| self.chars.get(at)));
-            filled = filled.saturating_add(1);
-        }
-        Ok(out)
+        let code = proved::write_code(&self.layout(), number.into()).ok_or(Error::OutOfRange { max: self.max })?;
+        Ok(code.into_iter().collect())
     }
 
     /// The number a code carries, however a person typed it: this format's
@@ -373,24 +338,13 @@ impl Alphabet {
     /// a typo caught by the check character ([`Error::Check`]), or a number
     /// past [`max`](Self::max) ([`Error::OutOfRange`]).
     pub fn decode(&self, code: &str) -> Result<u128, Error> {
-        let kept: Vec<char> = code.chars().filter(|c| !self.ignore.contains(c)).collect();
-        if kept.len() != self.code_length() {
-            return Err(Error::CodeLength { expected: self.code_length(), got: kept.len() });
-        }
-        let mut digits =
-            kept.iter().map(|c| self.values.get(&self.fold(*c)).copied().ok_or(Error::InvalidCharacter(*c))).collect::<Result<Vec<u32>, Error>>()?;
-        if let Some(polynomial) = self.check {
-            if self.damm(polynomial, &digits) != 0 {
-                return Err(Error::Check);
-            }
-            digits.pop();
-        }
-        let base = u128::from(self.base);
-        digits
-            .iter()
-            .try_fold(0_u128, |sum, digit| sum.checked_mul(base)?.checked_add(u128::from(*digit)))
-            .filter(|number| *number <= self.max)
-            .ok_or(Error::OutOfRange { max: self.max })
+        let typed: Vec<char> = code.chars().collect();
+        proved::read_code(&self.layout(), &typed).map_err(|misread| match misread {
+            Misread::Length(got) => Error::CodeLength { expected: self.code_length(), got },
+            Misread::Character(c) => Error::InvalidCharacter(c),
+            Misread::Check => Error::Check,
+            Misread::TooLarge => Error::OutOfRange { max: self.max },
+        })
     }
 
     /// [`decode`](Self::decode), accepting only the exact canonical form
@@ -427,5 +381,11 @@ impl Alphabet {
     #[must_use]
     pub fn is_valid_strict(&self, code: &str) -> bool {
         self.decode_strict(code).is_ok()
+    }
+}
+
+impl Values for Alphabet {
+    fn value(&self, c: char) -> Option<u32> {
+        self.values.get(&self.fold(c)).copied()
     }
 }
