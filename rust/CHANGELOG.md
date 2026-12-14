@@ -3,7 +3,7 @@
 ## Unreleased
 
 - The Feistel cipher's rounds, cycle walking, building a format, writing and
-  reading codes, and the steps from an id to a code and back moved to
+  reading codes and their prefixes, and the steps from an id to a code and back moved to
   `src/proved.rs`, which is translated to Lean and proved to match the model
   in the repository's `proofs/` folder. Results don't change.
 - The README says more of what a check character catches: swaps of characters

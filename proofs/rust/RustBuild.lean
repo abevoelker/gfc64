@@ -101,6 +101,7 @@ theorem largest_spec (base : U32) (length : Usize) (hb : 2 ≤ base.val) :
 /-- What `size` answers fits the width or the length it was asked for. -/
 structure Sized (base : Nat) (bits : Option U32) (length : Option Usize) (max : Nat) (len : Nat) : Prop where
   fits : max < base ^ len
+  long : 1 ≤ len
   short : len ≤ 128
   /-- From a width: every number of that width, in the fewest characters. -/
   bits : ∀ b, bits = some b → max = 2 ^ b.val - 1 ∧ (len = 1 ∨ base ^ (len - 1) ≤ max)
@@ -128,7 +129,7 @@ theorem size_spec (base : U32) (bits : Option U32) (length : Option Usize) (hb :
           intro m l he
           simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at he
           obtain ⟨rfl, rfl⟩ := he
-          refine ⟨by omega, ?_, (by intro b hb; cases hb), (by intro l hl; cases hl; exact ⟨rfl, h⟩)⟩
+          refine ⟨by omega, Nat.pos_of_ne_zero (fun h => h0 (UScalar.eq_of_val_eq h)), ?_, (by intro b hb; cases hb), (by intro l hl; cases hl; exact ⟨rfl, h⟩)⟩
           have hm : max.val + 1 ≤ 2 ^ 128 := by have := max.hBounds; simpa using this
           have : 2 ^ length.val ≤ 2 ^ 128 := le_trans (Nat.pow_le_pow_left hb _) (h ▸ hm)
           exact (Nat.pow_le_pow_iff_right (by norm_num)).1 this
@@ -150,7 +151,12 @@ theorem size_spec (base : U32) (bits : Option U32) (length : Option Usize) (hb :
           intro m l he
           simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at he
           obtain ⟨rfl, rfl⟩ := he
-          refine ⟨h1, h2, ?_, by intro l hl; cases hl⟩
+          refine ⟨h1, ?_, h2, ?_, by intro l hl; cases hl⟩
+          · rcases Nat.eq_zero_or_pos len.val with hz | hz
+            · rcases h3 with h3 | h3
+              · omega
+              · rw [hz] at h1 h3; exact absurd h1 (Nat.not_lt.2 h3)
+            · exact hz
           intro b hb'
           cases hb'
           refine ⟨?_, h3⟩
@@ -392,21 +398,31 @@ theorem distinct_ends (chars : Slice Char) : gfc64.proved.distinct chars ⦃ _ =
     · simp [hlt]
   · simp
 
-theorem has_zero_ends (sizes : Slice Usize) : gfc64.proved.has_zero sizes ⦃ _ => True ⦄ := by
+theorem has_zero_spec (sizes : Slice Usize) :
+    gfc64.proved.has_zero sizes ⦃ b => b = false → 0 ∉ nums sizes.val ⦄ := by
   unfold gfc64.proved.has_zero gfc64.proved.has_zero_loop
-  apply loop.spec_decr_nat (fun i : Usize => sizes.val.length - i.val) (fun i => i.val ≤ sizes.val.length)
-  · intro i hi
+  apply loop.spec_decr_nat (fun i : Usize => sizes.val.length - i.val)
+    (fun i => i.val ≤ sizes.val.length ∧ 0 ∉ nums (sizes.val.take i.val))
+  · rintro i ⟨hi, h⟩
     unfold gfc64.proved.has_zero_loop.body
     by_cases hlt : i < Slice.len sizes
     · simp only [hlt, ite_true]
+      have hin : i.val < sizes.val.length := by clear h; scalar_tac
       step as ⟨c, hc⟩
       by_cases he : c = 0#usize
       · simp [he]
       · simp only [he, ite_false]
         step as ⟨i', hi'⟩
-        exact ⟨by scalar_tac, by scalar_tac⟩
-    · simp [hlt]
-  · simp
+        refine ⟨by omega, ?_, by omega⟩
+        rw [hi', nums, take_succ_map _ _ _ hin, List.mem_append, List.mem_singleton, ← hc]
+        rintro (h0 | h0)
+        · exact h h0
+        · exact he (UScalar.eq_of_val_eq h0.symm)
+    · simp only [hlt, ite_false, WP.spec_ok]
+      intro _
+      have : sizes.val.length ≤ i.val := by clear h; scalar_tac
+      rwa [List.take_of_length_le this] at h
+  · simp [nums]
 
 theorem push_unused_spec (out : alloc.vec.Vec Char) (alphabet chars : Slice Char)
     (hroom : out.val.length + chars.val.length ≤ Usize.max) :
@@ -477,8 +493,9 @@ theorem alphabet_size_spec (chars : Slice Char) :
         cases he
         exact ⟨hb', by rw [hb']; scalar_tac⟩
 
-theorem group_sizes_ends (groups : Option (alloc.vec.Vec Usize)) :
-    gfc64.proved.group_sizes groups ⦃ r => ∀ g, r = .Ok g → nums g.val = (groups.map (nums ·.val)).getD [] ⦄ := by
+theorem group_sizes_spec (groups : Option (alloc.vec.Vec Usize)) :
+    gfc64.proved.group_sizes groups
+      ⦃ r => ∀ g, r = .Ok g → nums g.val = (groups.map (nums ·.val)).getD [] ∧ 0 ∉ nums g.val ⦄ := by
   unfold gfc64.proved.group_sizes
   cases groups with
   | none => simp [nums]
@@ -490,8 +507,13 @@ theorem group_sizes_ends (groups : Option (alloc.vec.Vec Usize)) :
     | true => simp
     | false =>
       simp only [Bool.false_eq_true, ite_false]
-      step with has_zero_ends as ⟨z⟩
-      cases z <;> simp
+      step with has_zero_spec as ⟨z, hz⟩
+      cases z with
+      | true => simp
+      | false =>
+        have := hz rfl
+        rw [deref_val] at this
+        simpa using this
 
 theorem check_polynomial_spec (base : U32) (check : Bool) :
     gfc64.proved.check_polynomial base check ⦃ r => ∀ p, r = .Ok p →
@@ -550,7 +572,7 @@ theorem build_spec {V : Type _} {inst : gfc64.proved.Values V} {fold : Char → 
     (hroom : options.ignore.val.length + 129 * (options.separator.val.length + 1) ≤ Usize.max) :
     gfc64.proved.build inst options values ⦃ r => ∀ F, r = .Ok F →
       Sized options.chars.val.length options.bits options.length F.max.val F.length.val
-      ∧ ∃ f, Gfc64.build (modelOptions options fold F) = some f ∧ Matches inst F f ⦄ := by
+      ∧ ∃ f, Gfc64.build (modelOptions options fold F) = some f ∧ Matches inst F f ∧ 0 < f.length ∧ 0 ∉ f.groups ⦄ := by
   unfold gfc64.proved.build
   step with alphabet_size_spec as ⟨r, hbase⟩
   cases r with
@@ -566,11 +588,11 @@ theorem build_spec {V : Type _} {inst : gfc64.proved.Values V} {fold : Char → 
   obtain ⟨max, length⟩ := q
   have hsized := hsize max length rfl
   simp only
-  step with group_sizes_ends as ⟨r, hgroups⟩
+  step with group_sizes_spec as ⟨r, hgroups⟩
   cases r with
   | Err e => simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
   | Ok groups =>
-  have hgroups := hgroups groups rfl
+  obtain ⟨hgroups, hzero⟩ := hgroups groups rfl
   simp only
   step with check_polynomial_spec as ⟨r, hcheck⟩
   cases r with
@@ -611,7 +633,10 @@ theorem build_spec {V : Type _} {inst : gfc64.proved.Values V} {fold : Char → 
   let f : Gfc64.Format := {
     chars := options.chars.val, max := max.val, length := length.val, fold, values := ws, groups := nums groups.val
     separator := options.separator.val, ignore := d2.val, check := check.map (·.val) }
-  refine ⟨f, ?_, ?_⟩
+  refine ⟨f, ?_, ?_, ?_, hzero⟩
+  rotate_left 2
+  · show 0 < length.val
+    exact hsized.long
   · refine (model_build (modelOptions options fold ⟨options.chars, base, max, length, t2, groups, options.separator, d2, check⟩) hsound hvs hws (check.map (·.val)) ?_).trans ?_
     · show if options.check then _ else _
       cases hc : options.check with
@@ -641,7 +666,7 @@ theorem built_round_trip {V : Type _} {inst : gfc64.proved.Values V} {fold : Cha
       ∧ gfc64.proved.read_code inst F (alloc.vec.Vec.deref code) = ok (.Ok number) := by
   have h := build_spec K options values hempty hroom
   rw [hF] at h
-  obtain ⟨-, f, hf, M⟩ := (WP.spec_ok _).1 h F rfl
+  obtain ⟨-, f, hf, M, -, -⟩ := (WP.spec_ok _).1 h F rfl
   exact code_round_trip (Gfc64.build_sound hf) M (Gfc64.build_separator hf hsep) number (by rw [← M.max]; exact hn)
 
 #audit least_length_spec size_spec set_values_spec set_aliases_spec build_spec built_round_trip

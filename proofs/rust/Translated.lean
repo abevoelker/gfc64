@@ -1227,12 +1227,256 @@ def proved.convert
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         (Option Std.U128) (core.convert.FromSame Clause0_Error) residual
 
-/-- [gfc64::proved::write_id]:
+/-- Trait declaration: [gfc64::proved::Letters]
     Source: 'src/proved.rs', lines 488:0-493:1 -/
+structure proved.Letters (Self : Type _) where
+  is_space : Self → Char → Result Bool
+  same : Self → Char → Char → Result Bool
+
+/-- [gfc64::proved::Prefix]
+    Source: 'src/proved.rs', lines 497:0-501:1 -/
+structure proved.Prefix (L : Type _) where
+  letters : L
+  text : alloc.vec.Vec Char
+  core : alloc.vec.Vec Char
+
+/-- [gfc64::proved::part]: loop body 0:
+    Source: 'src/proved.rs', lines 507:4-510:5 -/
+@[rust_loop_body]
+def proved.part_loop.body
+  (text : Slice Char) («to» : Std.Usize) (out : alloc.vec.Vec Char)
+  («at» : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Char) × Std.Usize) (alloc.vec.Vec Char))
+  := do
+  if «at» < «to»
+  then
+    let c ← Slice.index_usize text «at»
+    let out1 ← alloc.vec.Vec.push out c
+    let at1 ← «at» + 1#usize
+    ok (cont (out1, at1))
+  else ok (done out)
+
+/-- [gfc64::proved::part]: loop 0:
+    Source: 'src/proved.rs', lines 507:4-510:5 -/
+@[rust_loop]
+def proved.part_loop
+  (text : Slice Char) («to» : Std.Usize) (out : alloc.vec.Vec Char)
+  («at» : Std.Usize) :
+  Result (alloc.vec.Vec Char)
+  := do
+  loop
+    (fun (out1, at1) => proved.part_loop.body text «to» out1 at1)
+    (out, «at»)
+
+/-- [gfc64::proved::part]:
+    Source: 'src/proved.rs', lines 504:0-512:1 -/
+@[reducible]
+def proved.part
+  (text : Slice Char) («from» : Std.Usize) («to» : Std.Usize) :
+  Result (alloc.vec.Vec Char)
+  := do
+  proved.part_loop text «to» (alloc.vec.Vec.new Char) «from»
+
+/-- [gfc64::proved::strip]: loop body 0:
+    Source: 'src/proved.rs', lines 517:4-519:5 -/
+@[rust_loop_body]
+def proved.strip_loop0.body
+  {L : Type _} (LettersInst : proved.Letters L) (letters : L)
+  (text : Slice Char) («from» : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  let i := Slice.len text
+  if «from» < i
+  then
+    let c ← Slice.index_usize text «from»
+    let b ← LettersInst.is_space letters c
+    if b
+    then let from1 ← «from» + 1#usize
+         ok (cont from1)
+    else ok (done «from»)
+  else ok (done «from»)
+
+/-- [gfc64::proved::strip]: loop 0:
+    Source: 'src/proved.rs', lines 517:4-519:5 -/
+@[rust_loop]
+def proved.strip_loop0
+  {L : Type _} (LettersInst : proved.Letters L) (letters : L)
+  (text : Slice Char) («from» : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun from1 => proved.strip_loop0.body LettersInst letters text from1)
+    «from»
+
+/-- [gfc64::proved::strip]: loop body 1:
+    Source: 'src/proved.rs', lines 521:4-523:5 -/
+@[rust_loop_body]
+def proved.strip_loop1.body
+  {L : Type _} (LettersInst : proved.Letters L) (letters : L)
+  (text : Slice Char) («from» : Std.Usize) («to» : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  if «to» > «from»
+  then
+    let i ← «to» - 1#usize
+    let c ← Slice.index_usize text i
+    let b ← LettersInst.is_space letters c
+    if b
+    then ok (cont i)
+    else ok (done «to»)
+  else ok (done «to»)
+
+/-- [gfc64::proved::strip]: loop 1:
+    Source: 'src/proved.rs', lines 521:4-523:5 -/
+@[rust_loop]
+def proved.strip_loop1
+  {L : Type _} (LettersInst : proved.Letters L) (letters : L)
+  (text : Slice Char) («from» : Std.Usize) («to» : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun to1 => proved.strip_loop1.body LettersInst letters text «from» to1)
+    «to»
+
+/-- [gfc64::proved::strip]:
+    Source: 'src/proved.rs', lines 515:0-525:1 -/
+def proved.strip
+  {L : Type _} (LettersInst : proved.Letters L) (letters : L)
+  (text : Slice Char) :
+  Result (alloc.vec.Vec Char)
+  := do
+  let «from» ← proved.strip_loop0 LettersInst letters text 0#usize
+  let «to» := Slice.len text
+  let to1 ← proved.strip_loop1 LettersInst letters text «from» «to»
+  proved.part text «from» to1
+
+/-- [gfc64::proved::without]: loop body 0:
+    Source: 'src/proved.rs', lines 533:4-540:1 -/
+@[rust_loop_body]
+def proved.without_loop.body
+  {L : Type _} (LettersInst : proved.Letters L) (letters : L)
+  (text : Slice Char) («prefix» : Slice Char) («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option (alloc.vec.Vec Char)))
+  := do
+  let i := Slice.len «prefix»
+  if «at» < i
+  then
+    let c ← Slice.index_usize text «at»
+    let c1 ← Slice.index_usize «prefix» «at»
+    let b ← LettersInst.same letters c c1
+    if b
+    then let at1 ← «at» + 1#usize
+         ok (cont at1)
+    else ok (done none)
+  else
+    let i1 := Slice.len «prefix»
+    let i2 := Slice.len text
+    let v ← proved.part text i1 i2
+    ok (done (some v))
+
+/-- [gfc64::proved::without]: loop 0:
+    Source: 'src/proved.rs', lines 533:4-540:1 -/
+@[rust_loop]
+def proved.without_loop
+  {L : Type _} (LettersInst : proved.Letters L) (letters : L)
+  (text : Slice Char) («prefix» : Slice Char) («at» : Std.Usize) :
+  Result (Option (alloc.vec.Vec Char))
+  := do
+  loop
+    (fun at1 => proved.without_loop.body LettersInst letters text «prefix»
+      at1)
+    «at»
+
+/-- [gfc64::proved::without]:
+    Source: 'src/proved.rs', lines 528:0-540:1 -/
+def proved.without
+  {L : Type _} (LettersInst : proved.Letters L) (letters : L)
+  (text : Slice Char) («prefix» : Slice Char) :
+  Result (Option (alloc.vec.Vec Char))
+  := do
+  let i := Slice.len text
+  let i1 := Slice.len «prefix»
+  if i < i1
+  then ok none
+  else proved.without_loop LettersInst letters text «prefix» 0#usize
+
+/-- [gfc64::proved::read_number]:
+    Source: 'src/proved.rs', lines 542:0-547:1 -/
+def proved.read_number
+  {V : Type _} (ValuesInst : proved.Values V) (format : proved.Format V)
+  (code : Slice Char) :
+  Result (Option Std.U128)
+  := do
+  let r ← proved.read_code ValuesInst format code
+  match r with
+  | core.result.Result.Ok number => ok (some number)
+  | core.result.Result.Err _ => ok none
+
+/-- [gfc64::proved::read_without]:
+    Source: 'src/proved.rs', lines 550:0-555:1 -/
+def proved.read_without
+  {L : Type _} {V : Type _} (LettersInst : proved.Letters L) (ValuesInst :
+  proved.Values V) (letters : L) (format : proved.Format V)
+  («prefix» : Slice Char) (text : Slice Char) :
+  Result (Option Std.U128)
+  := do
+  let o ← proved.without LettersInst letters text «prefix»
+  match o with
+  | none => ok none
+  | some code =>
+    let s := alloc.vec.Vec.deref code
+    proved.read_number ValuesInst format s
+
+/-- [gfc64::proved::read_typed]:
+    Source: 'src/proved.rs', lines 559:0-568:1 -/
+def proved.read_typed
+  {L : Type _} {V : Type _} (LettersInst : proved.Letters L) (ValuesInst :
+  proved.Values V) (format : proved.Format V) («prefix» : proved.Prefix L)
+  (typed : Slice Char) :
+  Result (Option Std.U128)
+  := do
+  let text ← proved.strip LettersInst «prefix».letters typed
+  let s := alloc.vec.Vec.deref «prefix».text
+  let s1 := alloc.vec.Vec.deref text
+  let o ←
+    proved.read_without LettersInst ValuesInst «prefix».letters format s s1
+  match o with
+  | none =>
+    let s2 := alloc.vec.Vec.deref «prefix».core
+    let s3 := alloc.vec.Vec.deref text
+    let o1 ←
+      proved.read_without LettersInst ValuesInst «prefix».letters format s2
+        s3
+    match o1 with
+    | none =>
+      let s4 := alloc.vec.Vec.deref text
+      proved.read_number ValuesInst format s4
+    | some _ => ok o1
+  | some _ => ok o
+
+/-- [gfc64::proved::write_prefixed]:
+    Source: 'src/proved.rs', lines 571:0-581:1 -/
+def proved.write_prefixed
+  {L : Type _} {V : Type _} (format : proved.Format V)
+  («prefix» : proved.Prefix L) (number : Std.U128) :
+  Result (Option (alloc.vec.Vec Char))
+  := do
+  let o ← proved.write_code format number
+  match o with
+  | none => ok none
+  | some code =>
+    let s := alloc.vec.Vec.deref «prefix».text
+    let out ← proved.push_all (alloc.vec.Vec.new Char) s
+    let s1 := alloc.vec.Vec.deref code
+    let out1 ← proved.push_all out s1
+    ok (some out1)
+
+/-- [gfc64::proved::write_id]:
+    Source: 'src/proved.rs', lines 584:0-589:1 -/
 def proved.write_id
-  {S : Type _} {V : Type _} {Clause0_Error : Type _} (StepInst : proved.Step S
-  Clause0_Error) (encrypt : S) (max : Std.U128) (format : proved.Format V)
-  (id : Std.U128) :
+  {S : Type _} {L : Type _} {V : Type _} {Clause0_Error : Type _} (StepInst :
+  proved.Step S Clause0_Error) (encrypt : S) (max : Std.U128)
+  (format : proved.Format V) («prefix» : proved.Prefix L) (id : Std.U128) :
   Result (core.result.Result (Option (alloc.vec.Vec Char)) Clause0_Error)
   := do
   let r ← proved.convert StepInst encrypt max id
@@ -1242,7 +1486,7 @@ def proved.write_id
     match val with
     | none => ok (core.result.Result.Ok none)
     | some number =>
-      let o ← proved.write_code format number
+      let o ← proved.write_prefixed format «prefix» number
       ok (core.result.Result.Ok o)
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -1250,20 +1494,21 @@ def proved.write_id
       residual
 
 /-- [gfc64::proved::read_id]:
-    Source: 'src/proved.rs', lines 496:0-504:1 -/
+    Source: 'src/proved.rs', lines 592:0-600:1 -/
 def proved.read_id
-  {S : Type _} {V : Type _} {Clause0_Error : Type _} (StepInst : proved.Step S
-  Clause0_Error) (ValuesInst : proved.Values V) (decrypt : S) (max : Std.U128)
-  (format : proved.Format V) (code : Slice Char) :
+  {S : Type _} {L : Type _} {V : Type _} {Clause0_Error : Type _} (StepInst :
+  proved.Step S Clause0_Error) (LettersInst : proved.Letters L) (ValuesInst :
+  proved.Values V) (decrypt : S) (max : Std.U128) (format : proved.Format V)
+  («prefix» : proved.Prefix L) (typed : Slice Char) :
   Result (Option Std.U128)
   := do
-  let r ← proved.read_code ValuesInst format code
-  match r with
-  | core.result.Result.Ok number =>
-    let r1 ← proved.convert StepInst decrypt max number
-    match r1 with
+  let o ← proved.read_typed LettersInst ValuesInst format «prefix» typed
+  match o with
+  | none => ok none
+  | some number =>
+    let r ← proved.convert StepInst decrypt max number
+    match r with
     | core.result.Result.Ok id => ok id
     | core.result.Result.Err _ => ok none
-  | core.result.Result.Err _ => ok none
 
 end gfc64

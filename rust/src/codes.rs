@@ -7,7 +7,7 @@ use crate::feistel::{Gfc64, MAX_BITS, MIN_BITS};
 use crate::ff1::Ff1;
 use crate::format::Alphabet;
 use crate::keys;
-use crate::proved::{self, Never, Step};
+use crate::proved::{self, Letters, Never, Prefix, Step};
 
 /// A prefix and a format: how a code is written and read, with no cipher
 /// and no key. What the gem's `normalize_code` does to typed input.
@@ -35,16 +35,18 @@ pub struct CodeFormat {
     format: Alphabet,
 }
 
-/// Ruby's `String#strip`: ASCII whitespace and nulls off both ends.
-fn strip(text: &str) -> &str {
-    text.trim_matches(|c| matches!(c, '\0' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' '))
-}
+/// Typed text as the gem takes it: a prefix in any (ASCII) case.
+struct AnyCase;
 
-/// The text after its first `prefix.chars().count()` characters, when those are the prefix in any ASCII case.
-fn without<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
-    let end = text.char_indices().map(|(at, _)| at).chain([text.len()]).nth(prefix.chars().count())?;
-    let (head, rest) = text.split_at_checked(end)?;
-    head.eq_ignore_ascii_case(prefix).then_some(rest)
+impl Letters for AnyCase {
+    /// What Ruby's `String#strip` takes off: ASCII white space and nulls.
+    fn is_space(&self, c: char) -> bool {
+        matches!(c, '\0' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ')
+    }
+
+    fn same(&self, typed: char, written: char) -> bool {
+        typed.eq_ignore_ascii_case(&written)
+    }
 }
 
 impl CodeFormat {
@@ -66,32 +68,22 @@ impl CodeFormat {
         &self.format
     }
 
-    /// What typed input might be, once the prefix is off: see the type's description.
-    fn candidates<'a>(&self, typed: &'a str) -> Vec<&'a str> {
-        let text = strip(typed);
-        if self.prefix.is_empty() {
-            return vec![text];
-        }
-        let core: String = self.prefix.chars().filter(|c| c.is_alphanumeric()).collect();
-        let without_core = if core.is_empty() || core == self.prefix { None } else { without(text, &core) };
-        let mut out: Vec<&str> = Vec::new();
-        for candidate in [without(text, &self.prefix), without_core, Some(text)].into_iter().flatten() {
-            if !out.contains(&candidate) {
-                out.push(candidate);
-            }
-        }
-        out
+    /// The prefix, for the proved code.
+    fn prefixed(&self) -> Prefix<AnyCase> {
+        Prefix { letters: AnyCase, text: self.prefix.chars().collect(), core: self.prefix.chars().filter(|c| c.is_alphanumeric()).collect() }
     }
 
     /// A number as a code: the prefix, then the format's code. An error above the format's largest value.
     pub fn write(&self, number: impl Into<u128>) -> Result<String, Error> {
-        Ok(format!("{}{}", self.prefix, self.format.encode(number)?))
+        let code = proved::write_prefixed(self.format.proved(), &self.prefixed(), number.into());
+        Ok(code.ok_or(Error::OutOfRange { max: self.format.max() })?.into_iter().collect())
     }
 
     /// The number a typed code carries; `None` when it isn't a code.
     #[must_use]
     pub fn read(&self, typed: &str) -> Option<u128> {
-        self.candidates(typed).into_iter().find_map(|candidate| self.format.decode(candidate).ok())
+        let typed: Vec<char> = typed.chars().collect();
+        proved::read_typed(self.format.proved(), &self.prefixed(), &typed)
     }
 
     /// A code as it is written (and stored), from however it was typed;
@@ -336,13 +328,12 @@ impl Codes {
     /// `generate_code(column, id)` and `encode_public_id(id)`. An error
     /// above [`max`](Self::max).
     pub fn encode(&self, id: impl Into<u128>) -> Result<String, Error> {
-        let (max, format) = (self.max(), self.written.format.proved());
+        let (max, format, prefix) = (self.max(), self.written.format.proved(), self.written.prefixed());
         let code = match &self.cipher {
-            Cipher::Ff1(ff1) => proved::write_id(&Pass::Encrypt(ff1), max, format, id.into())?,
-            Cipher::Feistel(feistel) => proved::write_id(&feistel.pass(false), max, format, id.into())?,
+            Cipher::Ff1(ff1) => proved::write_id(&Pass::Encrypt(ff1), max, format, &prefix, id.into())?,
+            Cipher::Feistel(feistel) => proved::write_id(&feistel.pass(false), max, format, &prefix, id.into())?,
         };
-        let code: String = code.ok_or(Error::OutOfRange { max })?.into_iter().collect();
-        Ok(format!("{}{code}", self.written.prefix))
+        Ok(code.ok_or(Error::OutOfRange { max })?.into_iter().collect())
     }
 
     /// The id a code was made from, however the code was typed; `None`
@@ -353,14 +344,12 @@ impl Codes {
     /// permission to see it.
     #[must_use]
     pub fn decode(&self, typed: &str) -> Option<u128> {
-        let (max, format) = (self.max(), self.written.format.proved());
-        self.written.candidates(typed).into_iter().find_map(|candidate| {
-            let code: Vec<char> = candidate.chars().collect();
-            match &self.cipher {
-                Cipher::Ff1(ff1) => proved::read_id(&Pass::Decrypt(ff1), max, format, &code),
-                Cipher::Feistel(feistel) => proved::read_id(&feistel.pass(true), max, format, &code),
-            }
-        })
+        let (max, format, prefix) = (self.max(), self.written.format.proved(), self.written.prefixed());
+        let typed: Vec<char> = typed.chars().collect();
+        match &self.cipher {
+            Cipher::Ff1(ff1) => proved::read_id(&Pass::Decrypt(ff1), max, format, &prefix, &typed),
+            Cipher::Feistel(feistel) => proved::read_id(&feistel.pass(true), max, format, &prefix, &typed),
+        }
     }
 
     /// [`decode`](Self::decode), accepting only the exact form

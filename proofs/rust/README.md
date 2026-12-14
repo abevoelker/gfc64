@@ -3,12 +3,13 @@
 The proofs in the folder above are about a model. These are about the Rust
 crate's own source: `rust/src/proved.rs`, which holds the Feistel cipher's
 rounds, cycle walking, building a format, writing and reading codes, and the
-whole way from an id to a code and back. The crate runs it for every code.
+whole way from an id to a code and back, prefix included. The crate runs it for every code.
 
 [Aeneas](https://github.com/AeneasVerif/aeneas) puts that file into Lean, as
 [`Translated.lean`](Translated.lean). [`RustProofs.lean`](RustProofs.lean)
 (the ciphers), [`RustFormat.lean`](RustFormat.lean) (codes),
-[`RustBuild.lean`](RustBuild.lean) (building a format) and
+[`RustBuild.lean`](RustBuild.lean) (building a format),
+[`RustPrefix.lean`](RustPrefix.lean) (prefixes) and
 [`RustCodes.lean`](RustCodes.lean) (ids) prove that it gives what the model
 gives:
 
@@ -27,6 +28,8 @@ gives:
 | The same for two different characters swapped further apart, and for one character mistyped as another in two places, up to the distance in [the model's README](../README.md) | `code_apart`, `code_twin` |
 | `build`, when it makes a format, makes the one the model builds from the same options, with the fewest characters for the width or exactly the length asked for | `build_spec` |
 | In every format that `build` makes, codes read back | `built_round_trip` |
+| `read_typed` reads a typed code as the model does, so it has at most one reading, with the prefix, part of it or none | `read_typed_spec`, `typed_reading` |
+| `write_prefixed` gives the model's code after the prefix, and it reads back | `write_prefixed_spec`, `prefixed_round_trip` |
 | With the Feistel cipher, every id up to the largest has a code (`write_id`), and it reads back as that id (`read_id`) | `feistel_ids` |
 | The same with FF1, walked into the format | `ff1_ids` |
 | So no two ids share a code | `ids_distinct` |
@@ -35,7 +38,8 @@ Each also says that the code finishes, and that nothing in it overflows or
 panics. The ones about ciphers hold for every key, number of rounds and width
 up to 64 bits; the ones about codes for every format the model accepts whose
 codes fit in memory. As in the model, reading back needs a separator made of
-characters outside the alphabet. `build` may refuse options; that it refuses
+characters outside the alphabet, and behind a prefix it needs one that doesn't
+start with white space and an alphabet without any. `build` may refuse options; that it refuses
 no more than it should is tested, not proved.
 
 ## What it rests on
@@ -50,14 +54,16 @@ no more than it should is tested, not proved.
   case is ignored). The theorems take for granted that it keeps what it is
   given and that a character always has the same upper case, and hold
   whatever that upper case is.
+- **The letters of a prefix.** That a character always matches itself. Which
+  others match it (either case), and what counts as white space, makes no
+  difference to the theorems.
 - **What calls it.** `rust/src/codes.rs` hands over the cipher and the
   largest id, after checking that the format has room for the cipher's
   numbers, and puts text into lists of characters and back.
 
 The rest of the crate isn't covered: FF1's rounds (which use a big-number
-library), the key derivation, which error a refusal gives, the strict and
-canonical forms of codes, and prefixes.
-Tests hold those to the Ruby version and the model, on fixed answers and on
+library), the key derivation, which error a refusal gives, and the strict
+and canonical forms of codes. Tests hold those to the Ruby version and the model, on fixed answers and on
 random ones (`compare/`).
 
 ## Running them

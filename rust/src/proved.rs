@@ -3,7 +3,7 @@
 //!
 //! It stays within what the translator (Aeneas) reads: plain numbers, lists and loops, and no `?` on an `Option`.
 #![allow(clippy::arithmetic_side_effects, clippy::as_conversions, clippy::indexing_slicing)] // proved not to overflow, lose anything or go past an end
-#![allow(clippy::question_mark, clippy::manual_unwrap_or_default)] // these have no translation
+#![allow(clippy::question_mark, clippy::manual_unwrap_or_default, clippy::manual_ok_err)] // these have no translation
 
 /// The function the Feistel cipher mixes one half into the other with. The proofs hold for any.
 pub(crate) trait RoundFunction {
@@ -484,21 +484,117 @@ pub(crate) fn convert<S: Step>(cipher: &S, max: u128, number: u128) -> Result<Op
     Ok(Some(walk(cipher, max, number)?))
 }
 
+/// How typed text is taken. The proofs hold whatever the answers are, as long as a character is the same as itself.
+pub(crate) trait Letters {
+    /// Whether this is dropped from both ends.
+    fn is_space(&self, c: char) -> bool;
+    /// Whether a typed character will do for one of a prefix: in either case, say.
+    fn same(&self, typed: char, written: char) -> bool;
+}
+
+/// How codes look around their format: the text in front, and its letters and digits alone, which are enough in front of
+/// a typed code.
+pub(crate) struct Prefix<L> {
+    pub(crate) letters: L,
+    pub(crate) text: Vec<char>,
+    pub(crate) core: Vec<char>,
+}
+
+/// The characters from `from` up to `to`.
+fn part(text: &[char], from: usize, to: usize) -> Vec<char> {
+    let mut out = Vec::new();
+    let mut at = from;
+    while at < to {
+        out.push(text[at]);
+        at += 1;
+    }
+    out
+}
+
+/// The text without the white space around it.
+fn strip<L: Letters>(letters: &L, text: &[char]) -> Vec<char> {
+    let mut from = 0;
+    while from < text.len() && letters.is_space(text[from]) {
+        from += 1;
+    }
+    let mut to = text.len();
+    while to > from && letters.is_space(text[to - 1]) {
+        to -= 1;
+    }
+    part(text, from, to)
+}
+
+/// The text after a prefix; none when it doesn't start with it.
+fn without<L: Letters>(letters: &L, text: &[char], prefix: &[char]) -> Option<Vec<char>> {
+    if text.len() < prefix.len() {
+        return None;
+    }
+    let mut at = 0;
+    while at < prefix.len() {
+        if !letters.same(text[at], prefix[at]) {
+            return None;
+        }
+        at += 1;
+    }
+    Some(part(text, prefix.len(), text.len()))
+}
+
+fn read_number<V: Values>(format: &Format<V>, code: &[char]) -> Option<u128> {
+    match read_code(format, code) {
+        Ok(number) => Some(number),
+        Err(_) => None,
+    }
+}
+
+/// The number some text carries once a prefix is off it.
+fn read_without<L: Letters, V: Values>(letters: &L, format: &Format<V>, prefix: &[char], text: &[char]) -> Option<u128> {
+    match without(letters, text, prefix) {
+        Some(code) => read_number(format, &code),
+        None => None,
+    }
+}
+
+/// The number a typed code carries, with its prefix, the prefix's letters and digits alone, or no prefix. At most one
+/// number can come out: codes have a fixed length.
+pub(crate) fn read_typed<L: Letters, V: Values>(format: &Format<V>, prefix: &Prefix<L>, typed: &[char]) -> Option<u128> {
+    let text = strip(&prefix.letters, typed);
+    if let Some(number) = read_without(&prefix.letters, format, &prefix.text, &text) {
+        return Some(number);
+    }
+    if let Some(number) = read_without(&prefix.letters, format, &prefix.core, &text) {
+        return Some(number);
+    }
+    read_number(format, &text)
+}
+
+/// The prefix, then the code for a number; none when it is above the format's largest.
+pub(crate) fn write_prefixed<L, V>(format: &Format<V>, prefix: &Prefix<L>, number: u128) -> Option<Vec<char>> {
+    match write_code(format, number) {
+        Some(code) => {
+            let mut out = Vec::new();
+            push_all(&mut out, &prefix.text);
+            push_all(&mut out, &code);
+            Some(out)
+        }
+        None => None,
+    }
+}
+
 /// The code for an id; none when it is above `max`, the largest id.
-pub(crate) fn write_id<S: Step, V>(encrypt: &S, max: u128, format: &Format<V>, id: u128) -> Result<Option<Vec<char>>, S::Error> {
+pub(crate) fn write_id<S: Step, L, V>(encrypt: &S, max: u128, format: &Format<V>, prefix: &Prefix<L>, id: u128) -> Result<Option<Vec<char>>, S::Error> {
     match convert(encrypt, max, id)? {
-        Some(number) => Ok(write_code(format, number)),
+        Some(number) => Ok(write_prefixed(format, prefix, number)),
         None => Ok(None),
     }
 }
 
 /// The id a typed code was made from, when it is one.
-pub(crate) fn read_id<S: Step, V: Values>(decrypt: &S, max: u128, format: &Format<V>, code: &[char]) -> Option<u128> {
-    match read_code(format, code) {
-        Ok(number) => match convert(decrypt, max, number) {
+pub(crate) fn read_id<S: Step, L: Letters, V: Values>(decrypt: &S, max: u128, format: &Format<V>, prefix: &Prefix<L>, typed: &[char]) -> Option<u128> {
+    match read_typed(format, prefix, typed) {
+        Some(number) => match convert(decrypt, max, number) {
             Ok(id) => id,
             Err(_) => None,
         },
-        Err(_) => None,
+        None => None,
     }
 }

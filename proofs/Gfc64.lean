@@ -4,6 +4,7 @@ import Gfc64.FF1
 import Gfc64.Walk
 import Gfc64.Check
 import Gfc64.Format
+import Gfc64.Prefix
 import Gfc64.Codes
 import Gfc64.Keyed
 import Gfc64.Audit

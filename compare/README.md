@@ -24,5 +24,5 @@ What it picks:
   code, the ways of typing it right and wrong. Options that make no format
   have to be refused for the same reason.
 - **Codes:** the Rails helpers' whole path from id to code and back, with
-  prefixes. (The Lean model leaves out prefixes, and the strict and canonical
-  forms.)
+  prefixes. (The Lean model isn't run on prefixes, or on the strict and
+  canonical forms.)

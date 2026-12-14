@@ -1,5 +1,6 @@
 import Lean
 import Gfc64.Codes
+import Gfc64.Prefix
 
 /-!
 Stops the build if a theorem rests on anything but Lean's three standard
@@ -31,6 +32,14 @@ elab "#audit " names:ident* : command => do
   Gfc64.Format.decode_value
   Gfc64.Format.read_single
   Gfc64.Format.read_swap
+  Gfc64.Format.decode_single
+  Gfc64.Format.decode_swap
+  Gfc64.Format.decode_apart
+  Gfc64.Format.decode_twin
+  Gfc64.Prefix.one_reading
+  Gfc64.Prefix.read_of
+  Gfc64.Prefix.read_write
+  Gfc64.Prefix.strict_write
   Gfc64.Codes.decode_encode
   Gfc64.Codes.encode_injective
   Gfc64.Codes.decodeFeistel_encodeFeistel
