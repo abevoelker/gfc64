@@ -159,6 +159,15 @@ and/or insecure.
 
 ## How it is checked
 
+- **Proofs**: the Feistel cipher's rounds, cycle walking, formats, prefixes
+  and the steps from an id to a code and back are in `src/proved.rs`, which
+  [Aeneas](https://github.com/AeneasVerif/aeneas) translates to
+  [Lean](https://lean-lang.org). There it is proved that every id's code reads
+  back as that id, that no two ids share one, and that this code never
+  overflows or panics. FF1's own rounds, AES and the key derivation are only
+  tested. [`proofs/rust`](https://github.com/abevoelker/gfc64/tree/master/proofs/rust)
+  says exactly what is proved, for which settings, and what is taken for
+  granted.
 - **NIST's FF1 samples**: all nine published FF1 sample vectors (AES-128,
   192 and 256; radix 10 and 36; with and without a tweak), in `tests/nist.rs`.
 - **The gem's own answers**: `tests/vectors/generate.rb` runs the gem and

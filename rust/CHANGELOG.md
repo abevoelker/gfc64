@@ -6,6 +6,7 @@
   reading codes and their prefixes, and the steps from an id to a code and back moved to
   `src/proved.rs`, which is translated to Lean and proved to match the model
   in the repository's `proofs/` folder. Results don't change.
+- The README says what is proved about the crate, and how.
 - The README says more of what a check character catches: swaps of characters
   that aren't neighbours, too.
 - The README says that an alphabet for `Codes` shouldn't contain white space.
