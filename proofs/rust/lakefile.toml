@@ -1,0 +1,17 @@
+name = "gfc64-rust-proofs"
+defaultTargets = ["RustProofs"]
+
+# The same commit as the release in README.md and .github/workflows/test.yml.
+[[require]]
+name = "aeneas"
+git = "https://github.com/AeneasVerif/aeneas.git"
+rev = "b89ab1eb38812ae8d668fae9974bbb92ca3eb37f"
+subDir = "backends/lean"
+
+[[require]]
+name = "gfc64-proofs"
+path = ".."
+
+[[lean_lib]]
+name = "RustProofs"
+roots = ["Translated", "RustProofs"]

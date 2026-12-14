@@ -52,6 +52,7 @@ mod feistel;
 mod ff1;
 mod format;
 pub mod keys;
+mod proved;
 
 pub use codes::{CodeCipher, CodeFormat, Codes, CodesBuilder};
 pub use error::{Error, WeakKey};

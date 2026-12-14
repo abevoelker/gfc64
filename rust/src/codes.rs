@@ -7,6 +7,7 @@ use crate::feistel::{Gfc64, MAX_BITS, MIN_BITS};
 use crate::ff1::Ff1;
 use crate::format::Alphabet;
 use crate::keys;
+use crate::proved::{Step, walk};
 
 /// A prefix and a format: how a code is written and read, with no cipher
 /// and no key. What the gem's `normalize_code` does to typed input.
@@ -263,6 +264,23 @@ impl CodesBuilder<'_> {
     }
 }
 
+/// One pass of FF1, for cycle walking.
+enum Pass<'a> {
+    Encrypt(&'a Ff1),
+    Decrypt(&'a Ff1),
+}
+
+impl Step for Pass<'_> {
+    type Error = Error;
+
+    fn step(&self, number: u128) -> Result<u128, Error> {
+        match self {
+            Self::Encrypt(ff1) => ff1.encrypt(number),
+            Self::Decrypt(ff1) => ff1.decrypt(number),
+        }
+    }
+}
+
 impl Codes {
     /// Codes under this key (64 hex characters) in this format, with
     /// options: [`prefix`](CodesBuilder::prefix),
@@ -288,26 +306,16 @@ impl Codes {
         }
     }
 
-    /// Cycle walking (Black and Rogaway): a result the format can't write is
-    /// put through the cipher again until one fits. The cipher is one-to-one,
-    /// so from a number that fits this always comes back to one that does,
-    /// and no two numbers come to the same one.
-    fn walk(&self, number: u128, step: impl Fn(u128) -> Result<u128, Error>) -> Result<u128, Error> {
+    /// Walks a number through FF1 until the format can write the result.
+    fn walk(&self, number: u128, pass: Pass<'_>) -> Result<u128, Error> {
         let max = self.written.format.max();
-        if number > max {
-            return Err(Error::OutOfRange { max });
-        }
-        let mut number = step(number)?;
-        while number > max {
-            number = step(number)?;
-        }
-        Ok(number)
+        if number > max { Err(Error::OutOfRange { max }) } else { walk(&pass, max, number) }
     }
 
     /// The cipher's step alone: the number an id becomes, before it is written as a code.
     pub fn encrypt(&self, id: u128) -> Result<u128, Error> {
         match &self.cipher {
-            Cipher::Ff1(ff1) => self.walk(id, |number| ff1.encrypt(number)),
+            Cipher::Ff1(ff1) => self.walk(id, Pass::Encrypt(ff1)),
             Cipher::Feistel(feistel) => {
                 let id = u64::try_from(id).map_err(|_| Error::OutOfRange { max: u128::from(feistel.max()) })?;
                 feistel.encrypt(id).map(u128::from)
@@ -318,7 +326,7 @@ impl Codes {
     /// The cipher's step alone, back: the id that became this number.
     pub fn decrypt(&self, number: u128) -> Result<u128, Error> {
         match &self.cipher {
-            Cipher::Ff1(ff1) => self.walk(number, |number| ff1.decrypt(number)),
+            Cipher::Ff1(ff1) => self.walk(number, Pass::Decrypt(ff1)),
             Cipher::Feistel(feistel) => {
                 let number = u64::try_from(number).map_err(|_| Error::OutOfRange { max: u128::from(feistel.max()) })?;
                 feistel.decrypt(number).map(u128::from)

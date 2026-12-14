@@ -36,7 +36,8 @@ the Rust crate gives the same codes as the Ruby gem from 1.1.1 on; if that
 ever changes, both changelogs will say so.
 
 [`proofs/`](proofs/) has machine-checked proofs, in Lean, that every ID's
-code reads back as that ID and no two IDs share one.
+code reads back as that ID and no two IDs share one. They are about a model
+of the code; part of the Rust version is proved to match it.
 
 ## What's inside
 

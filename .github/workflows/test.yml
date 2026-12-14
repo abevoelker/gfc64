@@ -134,3 +134,34 @@ jobs:
           ./elan-init -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: compare/run 10
+
+  # The Rust crate's proved.rs: that Translated.lean is its translation, and that the proofs hold for it.
+  rust-proofs:
+    runs-on: ubuntu-latest
+    env:
+      AENEAS: ${{ github.workspace }}/../aeneas
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Lean
+        run: |
+          curl -sSfLO https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+          echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  elan-x86_64-unknown-linux-gnu.tar.gz" | sha256sum -c
+          tar xzf elan-x86_64-unknown-linux-gnu.tar.gz
+          ./elan-init -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Set up Aeneas
+        run: |
+          mkdir -p "$AENEAS" && cd "$AENEAS"
+          curl -sSfLO https://github.com/AeneasVerif/aeneas/releases/download/nightly-2026.12.14-b89ab1e/aeneas-linux-x86_64.tar.gz
+          echo "c7f37e5b603cc3c8051f91eb0f2a2a52fc3980d58c838622ea7bc2ef25108061  aeneas-linux-x86_64.tar.gz" | sha256sum -c
+          tar xzf aeneas-linux-x86_64.tar.gz
+          rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain)" --profile minimal -c rustc-dev,llvm-tools,rust-src
+      - name: Translate proved.rs
+        run: |
+          proofs/rust/translate
+          git diff --exit-code proofs/rust/Translated.lean
+      - name: Check the proofs
+        working-directory: proofs/rust
+        run: |
+          lake exe cache get
+          lake build

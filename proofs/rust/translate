@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Puts rust/src/proved.rs into Lean, as Translated.lean, with Aeneas.
+#
+# AENEAS is the folder an Aeneas release was unpacked in. The README says
+# which release, and how to set it up.
+set -euo pipefail
+cd "$(dirname "$0")"
+here="$PWD"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+toolchain="$(sed -n 's/^channel = "\(.*\)"/\1/p' "$AENEAS/rust-toolchain")"
+cd ../../rust
+PATH="$AENEAS:$PATH" RUSTUP_TOOLCHAIN="$toolchain" CARGO_TARGET_DIR="$work/target" \
+  charon cargo --preset=aeneas --start-from crate::proved --dest-file "$work/gfc64.llbc"
+"$AENEAS/aeneas" -backend lean "$work/gfc64.llbc" -dest "$work/lean"
+mv "$work/lean/Gfc64.lean" "$here/Translated.lean"

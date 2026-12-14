@@ -25,11 +25,15 @@ grouped codes back, which the READMEs also say.
 - **That codes are unguessable.** That rests on AES, SHA-256 and the design
   of the ciphers. The proofs treat the round functions as unknown functions:
   the theorems would hold with a bad one too.
-- **The Ruby, Rust and SQL code.** The proofs are about a model of it,
-  written in Lean. To tie the two together, the model also runs: `vectors`
+- **The Ruby and SQL code, and most of the Rust.** The proofs are about a
+  model, written in Lean. For the Rust version's Feistel rounds and cycle
+  walking, [`rust/`](rust/) proves that the crate's own source matches it.
+  For the rest, the model also runs: `vectors`
   gives it real keys and compares it with the answers the Ruby version wrote
-  for the Rust version's tests, NIST's samples included.
-- **Prefixes** (`INV-`), and the strict and canonical forms of codes.
+  for the Rust version's tests, NIST's samples included, and
+  [`compare/`](../compare/) does the same with random settings.
+- **Prefixes** (`INV-`), trimming what is typed, and the strict and canonical
+  forms of codes.
 
 ## Running them
 

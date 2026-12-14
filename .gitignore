@@ -19,3 +19,4 @@ Gemfile*.lock
 
 # Lean
 /proofs/.lake/
+/proofs/rust/.lake/

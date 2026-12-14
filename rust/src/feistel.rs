@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 
 use crate::error::Error;
 use crate::keys;
+use crate::proved::{RoundFunction, feistel_decrypt, feistel_encrypt};
 
 /// The narrowest width, in bits.
 pub const MIN_BITS: u32 = 16;
@@ -42,7 +43,6 @@ pub const DEFAULT_NARROW_ROUNDS: u32 = 10;
 pub struct Gfc64 {
     bits: u32,
     half_bits: u32,
-    half_mask: u32,
     max: u64,
     tweak: Option<Vec<u8>>,
     round_keys: Vec<Aes128>,
@@ -119,10 +119,9 @@ impl<'k> Gfc64Builder<'k> {
             return Err(Error::Rounds);
         }
         let half_bits = bits / 2;
-        let half_mask = u32::MAX.checked_shr(32_u32.saturating_sub(half_bits)).unwrap_or(u32::MAX);
         let max = u64::MAX.checked_shr(64_u32.saturating_sub(bits)).unwrap_or(u64::MAX);
         let round_keys = (0..rounds).map(|round| round_key(key, bits, tweak.as_deref(), round)).collect::<Result<_, _>>()?;
-        Ok(Gfc64 { bits, half_bits, half_mask, max, tweak, round_keys })
+        Ok(Gfc64 { bits, half_bits, max, tweak, round_keys })
     }
 }
 
@@ -202,22 +201,28 @@ impl Gfc64 {
         self.max
     }
 
-    fn halves(&self, number: u64) -> Result<(u32, u32), Error> {
-        if number > self.max {
-            return Err(Error::OutOfRange { max: u128::from(self.max) });
-        }
-        let left = number.checked_shr(self.half_bits).unwrap_or(0);
-        let right = number & u64::from(self.half_mask);
-        // Both fit: the number is no wider than two halves of at most 32 bits.
-        Ok((u32::try_from(left).unwrap_or(u32::MAX), u32::try_from(right).unwrap_or(u32::MAX)))
+    /// The number, when it is within the cipher's width.
+    fn within(&self, number: u64) -> Result<u64, Error> {
+        if number > self.max { Err(Error::OutOfRange { max: u128::from(self.max) }) } else { Ok(number) }
     }
 
-    fn whole(&self, left: u32, right: u32) -> u64 {
-        u64::from(left).checked_shl(self.half_bits).unwrap_or(0) | u64::from(right)
+    /// The number this one becomes. An error when it is above [`max`](Self::max).
+    pub fn encrypt(&self, number: u64) -> Result<u64, Error> {
+        Ok(feistel_encrypt(self, self.rounds(), self.half_bits, self.within(number)?))
     }
 
-    /// The round function: AES-128 of the half (4 bytes, big-endian, padded to a block as PKCS#7 pads it), cut to the half's width.
-    fn f(&self, key: &Aes128, half: u32) -> u32 {
+    /// The number that became this one. An error when it is above [`max`](Self::max).
+    pub fn decrypt(&self, number: u64) -> Result<u64, Error> {
+        Ok(feistel_decrypt(self, self.rounds(), self.half_bits, self.within(number)?))
+    }
+}
+
+impl RoundFunction for Gfc64 {
+    /// AES-128 of the half (4 bytes, big-endian, padded to a block as PKCS#7 pads it); its first 4 bytes. The rounds
+    /// around it cut that to the half's width.
+    fn value(&self, round: usize, half: u32) -> u32 {
+        // The rounds never ask for a key past the last.
+        let Some(key) = self.round_keys.get(round) else { return 0 };
         let mut block = [12_u8; 16];
         for (slot, byte) in block.iter_mut().zip(half.to_be_bytes()) {
             *slot = byte;
@@ -225,24 +230,6 @@ impl Gfc64 {
         let mut block = block.into();
         key.encrypt_block(&mut block);
         let [a, b, c, d, ..] = <[u8; 16]>::from(block);
-        u32::from_be_bytes([a, b, c, d]) & self.half_mask
-    }
-
-    /// The number this one becomes. An error when it is above [`max`](Self::max).
-    pub fn encrypt(&self, number: u64) -> Result<u64, Error> {
-        let (mut left, mut right) = self.halves(number)?;
-        for key in &self.round_keys {
-            (left, right) = (right, left ^ self.f(key, right));
-        }
-        Ok(self.whole(left, right))
-    }
-
-    /// The number that became this one. An error when it is above [`max`](Self::max).
-    pub fn decrypt(&self, number: u64) -> Result<u64, Error> {
-        let (mut left, mut right) = self.halves(number)?;
-        for key in self.round_keys.iter().rev() {
-            (left, right) = (right ^ self.f(key, left), left);
-        }
-        Ok(self.whole(left, right))
+        u32::from_be_bytes([a, b, c, d])
     }
 }

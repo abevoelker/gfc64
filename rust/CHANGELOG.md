@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The Feistel cipher's rounds and cycle walking moved to `src/proved.rs`,
+  which is translated to Lean and proved to match the model in the
+  repository's `proofs/` folder. Results don't change.
+- The README says that an alphabet for `Codes` shouldn't contain white space.
+
 ## 0.1.0 (2026-12-14)
 
 The first version: a port of the Ruby gem gfc64, with the same results as
