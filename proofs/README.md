@@ -1,0 +1,45 @@
+# GFC64's proofs
+
+Proofs, in [Lean 4](https://lean-lang.org), that the codes do what the main
+README says: every ID has a code, the code reads back as that ID, and no two
+IDs share one. They hold for every key, every tweak and every size, not just
+the ones a test tries.
+
+## What is proved
+
+| | Theorem | File |
+|---|---|---|
+| Decrypting undoes encrypting, and no two numbers encrypt to the same one, for the Feistel cipher at any width and number of rounds | `Feistel.decrypt_encrypt`, `Feistel.encrypt_injective` | [`Feistel.lean`](Gfc64/Feistel.lean) |
+| The same for FF1, in any base and length | `FF1.decrypt_encrypt`, `FF1.encrypt_injective` | [`FF1.lean`](Gfc64/FF1.lean) |
+| Cycle walking (encrypting again until a number fits the format) always ends, and walking back gives the number it started from | `walk_complete` | [`Walk.lean`](Gfc64/Walk.lean) |
+| Every code reads back as its number, with any alphabet, grouping, aliases and check character that a format accepts | `Format.decode_encode`, `build_sound` | [`Format.lean`](Gfc64/Format.lean) |
+| A check character catches every single wrong character and every swap of two different neighbours, at any length | `Format.read_single`, `Format.read_swap` | [`Format.lean`](Gfc64/Format.lean), [`Check.lean`](Gfc64/Check.lean) |
+| All of it together: an ID's code reads back as that ID, and no two IDs share a code | `Codes.decode_encode`, `Codes.encode_injective` | [`Codes.lean`](Gfc64/Codes.lean) |
+
+The theorems about codes need the separator to be made of characters outside
+the alphabet. A format whose alphabet uses its own separator can't read its
+grouped codes back, which the READMEs also say.
+
+## What isn't
+
+- **That codes are unguessable.** That rests on AES, SHA-256 and the design
+  of the ciphers. The proofs treat the round functions as unknown functions:
+  the theorems would hold with a bad one too.
+- **The Ruby, Rust and SQL code.** The proofs are about a model of it,
+  written in Lean. To tie the two together, the model also runs: `vectors`
+  gives it real keys and compares it with the answers the Ruby version wrote
+  for the Rust version's tests, NIST's samples included.
+- **Prefixes** (`INV-`), and the strict and canonical forms of codes.
+
+## Running them
+
+Install [Lean](https://lean-lang.org/install/), then in this folder:
+
+```sh
+lake build          # checks every proof
+lake exe vectors    # runs the model against ../rust/tests/vectors
+```
+
+There are no dependencies. `Audit.lean` stops the build if a theorem rests on
+anything but Lean's three standard axioms, so an unfinished proof can't slip
+in.

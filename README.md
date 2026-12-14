@@ -34,6 +34,9 @@ have their own version numbers, which don't move together. Every version of
 the Rust crate gives the same codes as the Ruby gem from 1.1.1 on; if that
 ever changes, both changelogs will say so.
 
+[`proofs/`](proofs/) has machine-checked proofs, in Lean, that every ID's
+code reads back as that ID and no two IDs share one.
+
 ## What's inside
 
 - **FF1**, the format-preserving cipher in [NIST SP 800-38G][sp800-38g].

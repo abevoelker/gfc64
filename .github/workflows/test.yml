@@ -95,3 +95,21 @@ jobs:
       - run: |
           ruby rust/tests/vectors/generate.rb
           git diff --exit-code rust/tests/vectors
+
+  # The Lean proofs, and the model they are about against the gem's answers.
+  proofs:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: proofs
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Lean
+        run: |
+          curl -sSfLO https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+          echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  elan-x86_64-unknown-linux-gnu.tar.gz" | sha256sum -c
+          tar xzf elan-x86_64-unknown-linux-gnu.tar.gz
+          ./elan-init -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: lake build
+      - run: lake exe vectors

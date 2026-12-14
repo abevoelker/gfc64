@@ -16,3 +16,6 @@ Gemfile*.lock
 # Rust
 /rust/target/
 *.proptest-regressions
+
+# Lean
+/proofs/.lake/

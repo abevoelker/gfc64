@@ -1,0 +1,9 @@
+name = "gfc64-proofs"
+defaultTargets = ["Gfc64", "vectors"]
+
+[[lean_lib]]
+name = "Gfc64"
+
+[[lean_exe]]
+name = "vectors"
+root = "Vectors"
