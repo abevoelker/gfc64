@@ -378,7 +378,7 @@ class GFC64
       test_key = GFC64.config.insecure_test_key ? true : false
       if o[:cipher] == :ff1
         fmt = o[:format]
-        GFC64::FF1.new([key].pack("H*"), radix: fmt.radix, length: fmt.length, tweak: tweak || "", insecure_test_key: test_key)
+        GFC64::FF1.new([key].pack("H*"), radix: fmt.radix, length: fmt.length, tweak: tweak || "", insecure_test_key: test_key).within(fmt.max)
       else
         bits = o[:bits] || feistel_bits(o[:format])
         GFC64.new(key, bits: bits, tweak: tweak, insecure_test_key: test_key)

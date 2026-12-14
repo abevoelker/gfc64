@@ -92,6 +92,7 @@ class GFC64
   end
 
   def derive_round_key(key, round)
+    key = key.b # as bytes: a key with non-ASCII characters can't be joined to packed numbers
     if tweak
       # Length-prefixed, so ("ab", "c") and ("a", "bc") can't collide.
       material = "#{key}\0gfc64\0bits=#{bits}\0tweak=".b + [tweak.bytesize].pack("N") + tweak + [round].pack("N")

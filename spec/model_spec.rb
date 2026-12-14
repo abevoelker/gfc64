@@ -246,6 +246,39 @@ if defined?(ActiveRecord::Base)
         expect(i.code_sequence_value(:number)).to be > 10_000
       end
 
+      describe "FF1 with a format made by bits:, which holds fewer numbers than its characters could" do
+        let(:format) { GFC64::Format::Base58.new(bits: 40) }
+        let(:klass) do
+          fmt = format
+          Class.new(GFC64ModelSpecRecord) {
+            self.table_name = "invoices"
+            has_code :number, format: fmt, prefix: "B-"
+            has_public_id cipher: :ff1, format: fmt, param: false
+          }
+        end
+
+        it "gives every id its own code, and reads each one back" do
+          codes = (1..3000).map { |id| klass.generate_code(:number, id) }
+          expect(codes.uniq.size).to eq(3000)
+          expect(codes.map { |c| klass.code_sequence_value(:number, c) }).to eq((1..3000).to_a)
+
+          ids = (1..3000).map { |id| klass.encode_public_id(id) }
+          expect(ids.map { |s| klass.decode_public_id(s) }).to eq((1..3000).to_a)
+        end
+
+        it "keeps the codes that already worked: FF1's own value wherever it fits" do
+          ff1 = GFC64::FF1.new([GFC64.config.key].pack("H*"), radix: 58, length: format.length, tweak: "invoices.number")
+          fits = (1..500).select { |id| ff1.encrypt(id) <= format.max }
+          expect(fits.size).to be_between(100, 400)
+          expect(fits.map { |id| klass.generate_code(:number, id) }).to eq(fits.map { |id| "B-" + format.encode(ff1.encrypt(id)) })
+        end
+
+        it "refuses an id the format is too narrow for, rather than give it another id's code" do
+          expect(klass.code_sequence_value(:number, klass.generate_code(:number, format.max))).to eq(format.max)
+          expect { klass.generate_code(:number, format.max + 1) }.to raise_error(ArgumentError, /0 to #{format.max}/)
+        end
+      end
+
       it "rejects bad options when the class is defined" do
         expect { Class.new(GFC64ModelSpecRecord) { has_code :number, sequence: "s", format: nil } }
           .to raise_error(ArgumentError, /format/)

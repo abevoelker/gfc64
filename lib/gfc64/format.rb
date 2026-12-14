@@ -81,9 +81,23 @@ class GFC64
         dropped = (ignore.to_s + separator.to_s).chars.uniq - chars
         @ignore = dropped.empty? ? nil : /[#{Regexp.escape(dropped.join)}]/
         @values = {}
-        chars.each_with_index { |c, i| @values[fold(c)] = i }
+        chars.each_with_index do |c, i|
+          if (other = @values[fold(c)])
+            raise ArgumentError, "the alphabet has both #{chars[other].inspect} and #{c.inspect}, " \
+                                 "which are the same character with case_sensitive: false"
+          end
+
+          @values[fold(c)] = i
+        end
         aliases.each do |from, to|
           raise ArgumentError, "alias target #{to.inspect} isn't in the alphabet" unless @values.key?(fold(to))
+
+          # Reading one of the alphabet's own characters as another would
+          # decode a code to a different number than it was made from.
+          if @values.key?(fold(from)) && @values[fold(from)] != @values[fold(to)]
+            raise ArgumentError, "alias #{from.inspect} => #{to.inspect}: #{from.inspect} already reads as " \
+                                 "#{chars[@values[fold(from)]].inspect}"
+          end
 
           @values[fold(from)] = @values[fold(to)]
         end

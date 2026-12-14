@@ -177,6 +177,17 @@ RSpec.describe GFC64 do
   context "invalid arguments" do
     let(:key) { SecureRandom.hex(32) }
 
+    it "takes a key with any characters, at any number of rounds" do
+      key = "cl\u00e9 secr\u00e8te de test"
+      [64, 40].each do |bits|
+        gfc = GFC64.new(key, bits: bits, rounds: 200)
+        expect(gfc.decrypt(gfc.encrypt(42))).to eq(42)
+        expect(gfc.encrypt(42)).to eq(GFC64.new(key.b, bits: bits, rounds: 200).encrypt(42))
+      end
+      tweaked = GFC64.new(key, bits: 40, rounds: 200, tweak: "\u00e9t\u00e9")
+      expect(tweaked.decrypt(tweaked.encrypt(42))).to eq(42)
+    end
+
     it "rejects odd, too small or too large widths" do
       [15, 41, 14, 66, 0, "40", nil].each do |bits|
         expect { GFC64.new(key, bits: bits) }.to raise_error(ArgumentError, /bits must be an even Integer/)

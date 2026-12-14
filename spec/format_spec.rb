@@ -167,6 +167,27 @@ RSpec.describe GFC64::Format do
       expect { described_class.new("AB", bits: 8, aliases: { "C" => "D" }) }.to raise_error(ArgumentError, /alias/)
     end
 
+    it "rejects an alphabet with both cases of a letter when case doesn't count" do
+      expect { described_class.new("aAbB", length: 2, case_sensitive: false) }.to raise_error(ArgumentError, /"a" and "A"/)
+      fmt = described_class.new("aAbB", length: 2)
+      expect((0..15).map { |n| fmt.decode(fmt.encode(n)) }).to eq((0..15).to_a)
+    end
+
+    it "rejects an alias that would read one of the alphabet's characters as another" do
+      expect { described_class.new("0123", length: 3, aliases: { "1" => "2" }) }.to raise_error(ArgumentError, /alias "1"/)
+      expect { described_class.new("ABCD", length: 3, case_sensitive: false, aliases: { "a" => "B" }) }.to raise_error(ArgumentError, /alias "a"/)
+    end
+
+    it "rejects two aliases that read one character two ways" do
+      expect { described_class.new("01AB", length: 3, case_sensitive: false, aliases: { "o" => "0", "O" => "1" }) }
+        .to raise_error(ArgumentError, /alias "O"/)
+    end
+
+    it "allows an alias that changes nothing" do
+      fmt = described_class.new("01AB", length: 3, case_sensitive: false, aliases: { "a" => "A", "o" => "0", "O" => "0" })
+      expect(fmt.decode("oab")).to eq(fmt.decode("0AB"))
+    end
+
     it "rejects numbers outside the width and non-strings" do
       fmt = described_class.new("01", bits: 8)
       expect { fmt.encode(256) }.to raise_error(ArgumentError, /0 to 255/)

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `has_code` (and `has_public_id cipher: :ff1`) with a format made by
+  `bits:` raised for ids whose encrypted value didn't fit the format: about
+  half of them for `Base58.new(bits: 40)`. Such a value is now encrypted
+  again until it fits (cycle walking). Codes that already worked are
+  unchanged. An id above the format's width is always refused; before, one
+  could get a code now and then.
+- Custom alphabets that would decode a code to a different number than it
+  was made from are refused with `ArgumentError`: both cases of a letter
+  with `case_sensitive: false`, and an alias that reads one of the
+  alphabet's characters (or one already aliased) as another.
+- A Feistel key with non-ASCII characters raised
+  `Encoding::CompatibilityError` beyond 128 rounds. No results change.
+
 ## 1.1.0
 
 ### Added

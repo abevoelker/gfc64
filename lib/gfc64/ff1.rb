@@ -78,6 +78,45 @@ class GFC64
       radix**length
     end
 
+    # This cipher kept within 0..max, for a format that can't write every
+    # value of radix**length (one made with bits:, e.g. Base58 at 40 bits).
+    def within(max)
+      max == domain_size - 1 ? self : Within.new(self, max)
+    end
+
+    # Cycle walking (Black and Rogaway, "Ciphers with Arbitrary Finite
+    # Domains"): a result above max is encrypted again until one fits. Still
+    # one-to-one on 0..max, and a first result that fits is FF1's own.
+    class Within
+      attr_reader :max
+
+      def initialize(ff1, max)
+        @ff1 = ff1
+        @max = max
+      end
+
+      def encrypt(number)
+        walk(number) { |n| @ff1.encrypt(n) }
+      end
+
+      def decrypt(number)
+        walk(number) { |n| @ff1.decrypt(n) }
+      end
+
+      private
+
+      def walk(number)
+        unless number.is_a?(Integer) && number.between?(0, @max)
+          raise ArgumentError, "Number must be from 0 to #{@max}"
+        end
+
+        loop do
+          number = yield(number)
+          return number if number <= @max
+        end
+      end
+    end
+
     private
 
     def feistel(x, t, direction)

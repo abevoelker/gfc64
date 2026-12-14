@@ -429,7 +429,9 @@ gfc.decrypt(fmt.decode("bgy8 lykj")) # => 1 (any case; O→0, I/L→1; spaces an
   where any variation means a bug. Lenient is the default, for input from
   people.
 - Build your own with `GFC64::Format::Alphabet.new(chars, bits:,
-  case_sensitive:, aliases: { "O" => "0" })`.
+  case_sensitive:, aliases: { "O" => "0" })`. With `case_sensitive: false`
+  it can't have both cases of a letter, and an alias can't replace a
+  character the alphabet already uses.
 
 ## Postgres (database-side codes)
 
@@ -513,7 +515,8 @@ INSERT INTO gfc64_keys VALUES ('default', decode('<the 64 hex characters>', 'hex
   and old links and bookmarks stop working with them. Choose them once, or
   store the codes; see [Computed or stored?](#computed-or-stored).
 - **The width caps your ids.** `bits:` (or `radix**length` with FF1) is the
-  largest value that can be encoded; beyond it, encoding raises. 40 bits is
+  largest value that can be encoded; beyond it, encoding raises (with FF1
+  and a `bits:` format, the format's width is the limit). 40 bits is
   about 1.1 trillion, so pick a width with room to grow.
 - **Computed codes aren't searchable in SQL.** There's no `LIKE 'TCNH%'`
   and no sorting by code: look up a whole code (`find_by_public_id`), or
