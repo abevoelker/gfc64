@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
+  ruby:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -21,18 +21,20 @@ jobs:
           - 2.6
           - 2.5
           - 2.4
+    defaults:
+      run:
+        working-directory: ruby
     steps:
       - uses: actions/checkout@v3
       - name: Set up Ruby ${{ matrix.ruby-version }}
         uses: ruby/setup-ruby@v1
         with:
           ruby-version: ${{ matrix.ruby-version }}
-      - name: Run gem tests
+      - name: Run tests
         run: |
           bundle
           bundle exec rake
 
-  # The Rust version (rust/).
   rust:
     runs-on: ubuntu-latest
     strategy:

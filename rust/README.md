@@ -4,7 +4,7 @@ Turn sequential database ids into short, unguessable codes, and back again,
 without storing anything extra.
 
 This is the Rust version of the Ruby gem
-[gfc64](https://github.com/abevoelker/gfc64), in the same repository. It
+[gfc64](https://github.com/abevoelker/gfc64/tree/master/ruby), in the same repository. It
 gives **the same results as the gem, byte for byte**, so
 one system can mint codes and the other read them: a Rails app with the gem
 and a Rust service with this crate, sharing a key, agree on every code.
@@ -199,8 +199,8 @@ Not ported:
   `GFC64::ActiveRecord` mixin. `Codes` is the computation they share: key,
   tweak, format and prefix in; the code for an id, and back.
 - `has_public_id` without a format (the plain encrypted number): use `Gfc64`.
-- `sql/gfc64_postgres.sql` (FF1 and the trigger in PL/pgSQL), at the top of
-  this repository. It gives the gem's codes, so it gives this crate's too.
+- `ruby/sql/gfc64_postgres.sql` in the repository (FF1 and the trigger in
+  PL/pgSQL). It gives the gem's codes, so it gives this crate's too.
 
 Narrower than the gem:
 

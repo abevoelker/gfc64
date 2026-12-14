@@ -4,8 +4,14 @@
 
 ### Added
 
-- A Rust version of the ciphers, formats and code helpers, in `rust/` (not
-  part of the gem). It is tested against answers written by this gem.
+- A Rust version of the ciphers, formats and code helpers, in the
+  repository's `rust/` folder (not part of the gem). It is tested against
+  answers written by this gem.
+
+### Changed
+
+- The gem's source moved to the repository's `ruby/` folder. Nothing changes
+  for apps that install the gem, or that point Bundler at the repository.
 
 ### Fixed
 

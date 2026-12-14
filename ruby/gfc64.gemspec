@@ -16,8 +16,8 @@ Gem::Specification.new do |s|
   s.authors     = ["Abe Voelker"]
   s.metadata    = {
     "homepage_uri"      => "https://github.com/abevoelker/gfc64",
-    "documentation_uri" => "https://rubydoc.info/github/abevoelker/gfc64",
-    "source_code_uri"   => "https://github.com/abevoelker/gfc64",
+    "documentation_uri" => "https://rubydoc.info/gems/gfc64",
+    "source_code_uri"   => "https://github.com/abevoelker/gfc64/tree/master/ruby",
     "bug_tracker_uri"   => "https://github.com/abevoelker/gfc64/issues"
   }
 

@@ -10,7 +10,7 @@
 # published examples, where a vector is about refusing them); none is a real
 # key.
 
-GEM = File.expand_path("../../../lib", __dir__)
+GEM = File.expand_path("../../../ruby/lib", __dir__)
 $LOAD_PATH.unshift(GEM)
 require File.join(GEM, "gfc64.rb")
 require "json"

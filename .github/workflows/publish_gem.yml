@@ -9,6 +9,9 @@ jobs:
   publish:
     if: ${{ !github.event.act }} # skip during local actions testing
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ruby
     steps:
     - uses: actions/checkout@v3
     - name: Set up Ruby
@@ -19,10 +22,13 @@ jobs:
       run: bundle install
     - name: Run tests
       run: bundle exec rake
-    - name: Publish gem
-      uses: dawidd6/action-publish-gem@v1
-      with:
-        # Optional, will publish to RubyGems if specified
-        api_key: ${{secrets.RUBYGEMS_API_KEY}}
-        # Optional, will publish to GitHub Packages if specified
-        github_token: ${{secrets.GITHUB_TOKEN}}
+    - name: Build gem
+      run: gem build gfc64.gemspec --output gfc64.gem
+    - name: Publish to RubyGems
+      run: gem push gfc64.gem
+      env:
+        GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_API_KEY }}
+    - name: Publish to GitHub Packages
+      run: gem push gfc64.gem --host https://rubygems.pkg.github.com/${{ github.repository_owner }}
+      env:
+        GEM_HOST_API_KEY: Bearer ${{ secrets.GITHUB_TOKEN }}
