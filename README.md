@@ -48,9 +48,6 @@ of the code; much of the Rust version is proved to match it.
 - **Formats** for [Crockford base32][crockford], base58, digits or your own
   alphabet, with forgiving decoding and an optional check character.
 
-A code isn't permission: anyone who has one can use it, so check access as
-you would for a plain ID.
-
 ## The name
 
 GFC64 stands for "generalized Feistel cipher, 64-bit", which is all the first
