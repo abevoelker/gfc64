@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- A Rust version of the ciphers, formats and code helpers, in `rust/` (not
+  part of the gem). It is tested against answers written by this gem.
+
 ### Fixed
 
 - `has_code` (and `has_public_id cipher: :ff1`) with a format made by

@@ -14,3 +14,7 @@ Gemfile*.lock
 .rspec_status
 
 .ruby-version
+
+# the Rust version
+/rust/target/
+*.proptest-regressions

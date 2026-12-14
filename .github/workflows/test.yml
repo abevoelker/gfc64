@@ -31,3 +31,41 @@ jobs:
         run: |
           bundle
           bundle exec rake
+
+  # The Rust version (rust/).
+  rust:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rust-version: ["1.85", stable] # 1.85 is the oldest it supports
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Rust ${{ matrix.rust-version }}
+        run: |
+          rustup toolchain install ${{ matrix.rust-version }} --profile minimal --component clippy,rustfmt
+          rustup default ${{ matrix.rust-version }}
+      - name: Run tests
+        run: |
+          cargo test --locked
+          cargo test --locked --no-default-features
+      - name: Check formatting and lints
+        if: matrix.rust-version == 'stable'
+        run: |
+          cargo fmt -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+
+  # The Rust version is held to files the gem wrote: they have to be what the gem says now.
+  vectors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: 3.4
+      - run: |
+          ruby rust/tests/vectors/generate.rb
+          git diff --exit-code rust/tests/vectors

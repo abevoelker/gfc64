@@ -1,0 +1,46 @@
+[package]
+name = "gfc64"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+authors = ["Abe Voelker"]
+description = "Short, unguessable codes from sequential ids: NIST FF1 format-preserving encryption, a 16 to 64-bit Feistel cipher, and Crockford base32 / base58 / decimal formatting with a check character. Gives the same results as the Ruby gem gfc64."
+repository = "https://github.com/abevoelker/gfc64"
+readme = "README.md"
+keywords = ["ff1", "fpe", "feistel", "crockford", "id"]
+categories = ["cryptography", "encoding"]
+include = ["src/**", "tests/**", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[features]
+default = ["getrandom"]
+# Key generation (`generate_key`, `Ff1::generate_key`) from the operating system's random source.
+getrandom = ["dep:getrandom"]
+
+[dependencies]
+aes = { version = "0.8", features = ["zeroize"] }
+getrandom = { version = "0.3", optional = true }
+num-bigint = "0.4"
+sha2 = "0.10"
+
+[dev-dependencies]
+proptest = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# Nothing that can panic or silently lose information gets in without saying so.
+[lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+as_conversions = "deny"
+arithmetic_side_effects = "deny"
+wildcard_enum_match_arm = "deny"
+dbg_macro = "deny"

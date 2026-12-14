@@ -50,6 +50,9 @@ for [Crockford base32][crockford], base58, digits, or your own alphabet.
 
 (The example codes above are illustrations; yours depend on your key.)
 
+There is a [Rust version](rust/) in this repository too. It gives the same
+results for the same key, so one app can make codes and another read them.
+
 ## Installation
 
 Add to your `Gemfile`:

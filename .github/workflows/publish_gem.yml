@@ -3,7 +3,7 @@ name: publish_gem
 on:
   push:
     tags:
-      - '*'
+      - 'v*' # the gem's versions only; the Rust version's tags are rust-v*
 
 jobs:
   publish:

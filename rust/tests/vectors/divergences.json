@@ -1,0 +1,13 @@
+{
+"wider_than_128_bits": [
+  {"options":{"preset":"crockford32","length":26},"gem_max":"1361129467683753853853498429727072845823","gem_encode_max":"ZZZZZZZZZZZZZZZZZZZZZZZZZZ"},
+  {"options":{"preset":"decimal","length":39},"gem_max":"999999999999999999999999999999999999999"},
+  {"options":{"preset":"base58","bits":129},"gem_max":"680564733841876926926749214863536422911"}
+],
+"ff1_whole_numbers_wider_than_128_bits": [
+  {"radix":10,"length":39,"gem_encrypts_to_a_number_of_bits":true}
+],
+"ff1_characters_wider_than_128_bits": [
+  {"format":{"preset":"base58","bits":128},"gem_max":"340282366920938463463374607431768211455"}
+]
+}
