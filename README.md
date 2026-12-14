@@ -41,6 +41,13 @@ Each folder has its own README, changelog and version number.
 A code isn't permission: anyone who has one can use it, so check access as
 you would for a plain ID.
 
+## The name
+
+GFC64 stands for "generalized Feistel cipher, 64-bit", which is all the first
+version had. That cipher still takes integers of up to 64 bits, the size of
+an ordinary database ID. FF1, which is also a Feistel design, goes beyond
+that.
+
 ## Disclaimer
 
 This code has not been vetted by a security audit or a professional
