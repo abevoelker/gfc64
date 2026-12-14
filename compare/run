@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Compares the Ruby version, the Rust version and the Lean model on settings,
+# keys and numbers picked at random.
+#
+#   compare/run              one round, with a new seed
+#   compare/run 20           20 rounds
+#   SEED=123 compare/run     the round with that seed again
+#
+# CASES=2000 makes each round bigger (400 unless set).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+rounds="${1:-1}"
+folder="$(mktemp -d)"
+trap 'rm -rf "$folder"' EXIT
+
+(cd rust && cargo build --quiet --locked --release --test vectors)
+(cd proofs && lake build --quiet vectors)
+
+for ((round = 1; round <= rounds; round++)); do
+  seed="${SEED:-$(od -An -N6 -tu8 /dev/urandom | tr -d ' ')}"
+  echo "seed $seed (run it again with SEED=$seed${CASES:+ CASES=$CASES} compare/run)"
+  ruby compare/random.rb "$folder" "$seed"
+  (cd rust && GFC64_VECTORS="$folder" cargo test --quiet --locked --release --test vectors -- --ignored --exact the_gem_agrees_on_random_settings --nocapture) |
+    sed -n 's/^\(feistel: .*\)/  Rust  \1/p; /panicked\|FAILED\|left:\|right:/p'
+  (cd proofs && lake exe vectors "$folder") | sed 's/^/  Lean  /'
+done

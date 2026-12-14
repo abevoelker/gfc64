@@ -66,11 +66,10 @@ fn refusal<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
 
 // ---- the Feistel cipher ---------------------------------------------------------
 
-#[test]
-fn the_feistel_cipher_gives_the_gems_numbers() {
-    let file: Value = serde_json::from_str(include_str!("vectors/feistel.json")).unwrap();
+/// Holds the Feistel cipher to every case in a file; how many numbers that was.
+fn same_feistel(file: &Value) -> usize {
     let mut pairs = 0;
-    for case in rows(&file, "cases") {
+    for case in rows(file, "cases") {
         let key = bytes(&case["key"]);
         let mut builder = Gfc64::builder(&key).bits(small(&case["bits"])).insecure_test_key(case["insecure"].as_bool().unwrap());
         if !case["rounds"].is_null() {
@@ -89,6 +88,13 @@ fn the_feistel_cipher_gives_the_gems_numbers() {
             pairs += 1;
         }
     }
+    pairs
+}
+
+#[test]
+fn the_feistel_cipher_gives_the_gems_numbers() {
+    let file: Value = serde_json::from_str(include_str!("vectors/feistel.json")).unwrap();
+    let pairs = same_feistel(&file);
     assert!(rows(&file, "cases").len() >= 485 && pairs >= 3880, "{pairs} pairs");
 
     for case in rows(&file, "errors") {
@@ -109,10 +115,9 @@ fn the_feistel_cipher_gives_the_gems_numbers() {
 
 // ---- FF1 ------------------------------------------------------------------------
 
-#[test]
-fn ff1_gives_the_gems_digits() {
-    let file: Value = serde_json::from_str(include_str!("vectors/ff1.json")).unwrap();
-    for case in rows(&file, "digits") {
+/// Holds FF1 on digits to every case in a file.
+fn same_ff1_digits(file: &Value) {
+    for case in rows(file, "digits") {
         let (key, tweak) = (bytes(&case["key"]), bytes(&case["tweak"]));
         let ff1 = Ff1::builder(&key, small(&case["radix"])).tweak(&tweak).build().unwrap();
         let (plain, cipher) = (digits(&case["plain"]), digits(&case["cipher"]));
@@ -124,13 +129,18 @@ fn ff1_gives_the_gems_digits() {
         assert_eq!(encrypted.unwrap(), cipher, "{about}");
         assert_eq!(decrypted.unwrap(), plain, "{about}");
     }
-    assert!(rows(&file, "digits").len() >= 1090);
 }
 
 #[test]
-fn ff1_gives_the_gems_whole_numbers() {
+fn ff1_gives_the_gems_digits() {
     let file: Value = serde_json::from_str(include_str!("vectors/ff1.json")).unwrap();
-    for case in rows(&file, "numbers") {
+    same_ff1_digits(&file);
+    assert!(rows(&file, "digits").len() >= 1090);
+}
+
+/// Holds FF1 on whole numbers to every case in a file.
+fn same_ff1_numbers(file: &Value) {
+    for case in rows(file, "numbers") {
         let (key, tweak) = (bytes(&case["key"]), bytes(&case["tweak"]));
         let ff1 = Ff1::builder(&key, small(&case["radix"])).length(size(&case["length"])).tweak(&tweak).build().unwrap();
         let (plain, cipher) = (number(&case["plain"]), number(&case["cipher"]));
@@ -147,6 +157,12 @@ fn ff1_gives_the_gems_whole_numbers() {
             Some((case["domain_size"].as_str().unwrap().parse::<num_bigint::BigUint>().unwrap() - 1_u32).to_string())
         );
     }
+}
+
+#[test]
+fn ff1_gives_the_gems_whole_numbers() {
+    let file: Value = serde_json::from_str(include_str!("vectors/ff1.json")).unwrap();
+    same_ff1_numbers(&file);
     assert!(rows(&file, "numbers").len() >= 168);
 }
 
@@ -242,11 +258,17 @@ fn outcome(result: Result<u128, Error>) -> String {
     }
 }
 
-#[test]
-fn formats_write_and_read_as_the_gems_do() {
-    let file: Value = serde_json::from_str(include_str!("vectors/format.json")).unwrap();
+/// Holds formats to every refusal in a file.
+fn same_refusals(file: &Value) {
+    for case in rows(file, "refused") {
+        assert_eq!(refusal(format_builder(&case["options"]).build()), case["error"].as_str().unwrap(), "{case}");
+    }
+}
+
+/// Holds formats to every case in a file; how many numbers were written and how many codes read.
+fn same_formats(file: &Value) -> (usize, usize) {
     let (mut encodes, mut typed) = (0, 0);
-    for case in rows(&file, "cases") {
+    for case in rows(file, "cases") {
         let options = &case["options"];
         let format = format_builder(options).build().unwrap_or_else(|error| panic!("{error}: {options}"));
         assert_eq!(format.radix(), small(&case["radix"]), "{options}");
@@ -277,11 +299,16 @@ fn formats_write_and_read_as_the_gems_do() {
             typed += 1;
         }
     }
+    (encodes, typed)
+}
+
+#[test]
+fn formats_write_and_read_as_the_gems_do() {
+    let file: Value = serde_json::from_str(include_str!("vectors/format.json")).unwrap();
+    let (encodes, typed) = same_formats(&file);
     assert!(rows(&file, "cases").len() >= 87 && encodes >= 600 && typed >= 16_000, "{encodes} encodes, {typed} typed");
 
-    for case in rows(&file, "refused") {
-        assert_eq!(refusal(format_builder(&case["options"]).build()), case["error"].as_str().unwrap(), "{case}");
-    }
+    same_refusals(&file);
     assert!(rows(&file, "refused").len() >= 26);
 }
 
@@ -329,11 +356,10 @@ fn codes_for(case: &Value, key: &str) -> Result<Codes, Error> {
     builder.build()
 }
 
-#[test]
-fn codes_are_the_ones_the_gems_rails_helpers_make() {
-    let file: Value = serde_json::from_str(include_str!("vectors/codes.json")).unwrap();
+/// Holds `Codes` to every case in a file; how many ids and how many typed codes that was.
+fn same_codes(file: &Value) -> (usize, usize) {
     let (mut ids, mut typed) = (0, 0);
-    for case in rows(&file, "cases") {
+    for case in rows(file, "cases") {
         let about = format!("{} {} {:?} {}", case["kind"], case["cipher"], case["prefix"], case["format"]);
         let codes = codes_for(case, case["key"].as_str().unwrap()).unwrap_or_else(|error| panic!("{error}: {about}"));
         assert_eq!(codes.max(), number(&case["largest"]), "{about}");
@@ -357,6 +383,13 @@ fn codes_are_the_ones_the_gems_rails_helpers_make() {
             typed += 1;
         }
     }
+    (ids, typed)
+}
+
+#[test]
+fn codes_are_the_ones_the_gems_rails_helpers_make() {
+    let file: Value = serde_json::from_str(include_str!("vectors/codes.json")).unwrap();
+    let (ids, typed) = same_codes(&file);
     assert!(rows(&file, "cases").len() >= 24 && ids >= 280 && typed >= 2400, "{ids} ids, {typed} typed");
 
     let plain = serde_json::json!({ "preset": "crockford32", "length": 8 });
@@ -403,4 +436,29 @@ fn more_than_128_bits_of_values_are_refused() {
     assert_eq!(format.max(), u128::MAX);
     let key = "5e8c1f3a9b0d47e2a6c4f8b17d2e95a03c6b1e7f4a9d82c5b0e3f6a1d4c7b98e";
     assert_eq!(Codes::builder(key, format).build().unwrap_err(), Error::TooWide);
+}
+
+// ---- answers written just now -----------------------------------------------------
+
+/// The same comparisons with the files in `GFC64_VECTORS`: `compare/run` in the repository has the gem answer for
+/// settings, keys and numbers picked at random, then runs this and the Lean model on them.
+#[test]
+#[ignore = "needs GFC64_VECTORS, a folder written by compare/random.rb"]
+fn the_gem_agrees_on_random_settings() {
+    let folder = std::env::var("GFC64_VECTORS").expect("GFC64_VECTORS names the folder");
+    let load = |name: &str| -> Value { serde_json::from_str(&std::fs::read_to_string(format!("{folder}/{name}.json")).unwrap()).unwrap() };
+    let pairs = same_feistel(&load("feistel"));
+    let ff1 = load("ff1");
+    same_ff1_digits(&ff1);
+    same_ff1_numbers(&ff1);
+    let formats = load("format");
+    let (encodes, typed) = same_formats(&formats);
+    same_refusals(&formats);
+    let (ids, codes) = same_codes(&load("codes"));
+    assert!(pairs > 0 && encodes > 0 && typed > 0 && ids > 0 && codes > 0, "nothing was compared");
+    println!(
+        "feistel: {pairs} numbers, ff1: {}, formats: {encodes} written and {typed} read, {} refused, codes: {ids} ids and {codes} read",
+        rows(&ff1, "digits").len() + rows(&ff1, "numbers").len(),
+        rows(&formats, "refused").len()
+    );
 }

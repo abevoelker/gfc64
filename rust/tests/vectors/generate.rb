@@ -20,8 +20,8 @@ other = $LOADED_FEATURES.grep(%r{/gfc64(/\w+)?\.rb\z}).reject { |file| file.star
 abort "these vectors are for the gem in this repository, not #{other.first}" if other.any?
 
 ENV.delete("GFC64_KEY") # the gem would fall back to it
-RNG = Random.new(2026_12_14)
-OUT = __dir__
+RNG = Random.new(defined?(SEED) ? SEED : 2026_12_14) # compare/random.rb sets its own
+OUT = defined?(FOLDER) ? FOLDER : __dir__
 
 def hex(bytes) = bytes.b.unpack1("H*")
 def pick(list) = list[RNG.rand(list.size)]
@@ -35,7 +35,7 @@ def write(name, sections)
     "#{key.to_json}: [\n#{rows.map { |row| "  #{JSON.generate(row)}" }.join(",\n")}\n]"
   end
   File.write(File.join(OUT, "#{name}.json"), "{\n#{body.join(",\n")}\n}\n")
-  warn format("%-12s %s", name, sections.map { |key, rows| "#{key}=#{rows.is_a?(Array) ? rows.size : 1}" }.join(" "))
+  warn format("%-12s %s", name, sections.map { |key, rows| "#{key}=#{rows.is_a?(Array) ? rows.size : 1}" }.join(" ")) unless defined?(FOLDER)
 end
 
 # What kind of refusal an error from the gem is; the crate's errors map to the same words.
@@ -311,6 +311,14 @@ GF_ALPHABETS = {
   256 => (0x4E00...0x4F00).map { |cp| [cp].pack("U") }.join
 }.freeze
 
+# Options no format can be made from, and why.
+def format_refused(preset: nil, alphabet: nil, **options)
+  given = { preset: preset, alphabet: alphabet, bits: nil, length: nil, case_sensitive: true, aliases: [], group: nil, separator: "-", ignore: " -", check: false }
+          .merge(options).merge(aliases: options.fetch(:aliases, {}).to_a)
+  error = refused { preset ? PRESETS.fetch(preset).new(**options) : GFC64::Format::Alphabet.new(alphabet, **options) }
+  { options: given, error: error }
+end
+
 def format_vectors
   crockford_aliases = { "O" => "0", "I" => "1", "L" => "1" }
   specs = []
@@ -377,14 +385,7 @@ def format_vectors
   cases = specs.map { |options| format_case(*describe(**options)) }
 
   bad = []
-  refuse = lambda do |**options|
-    preset = options.delete(:preset)
-    alphabet = options.delete(:alphabet)
-    given = { preset: preset, alphabet: alphabet, bits: nil, length: nil, case_sensitive: true, aliases: [], group: nil, separator: "-", ignore: " -", check: false }
-            .merge(options).merge(aliases: options.fetch(:aliases, {}).to_a)
-    error = refused { preset ? PRESETS.fetch(preset).new(**options) : GFC64::Format::Alphabet.new(alphabet, **options) }
-    bad << { options: given, error: error }
-  end
+  refuse = ->(**options) { bad << format_refused(**options) }
   refuse.call(alphabet: "", length: 4)
   refuse.call(alphabet: "a", length: 4)
   refuse.call(alphabet: "aa", length: 4)
@@ -462,6 +463,44 @@ def code_typed(code, prefix, format_code)
   variants.uniq
 end
 
+# What the Rails helper declared by `d` makes of some ids, and of codes typed in many ways.
+def code_case(d)
+  description, fmt = d[:format]
+  key = d[:key] || RNG.bytes(32).unpack1("H*")
+  cipher = d[:cipher] || (d[:kind] == "code" ? :ff1 : :feistel)
+  GFC64.configure { |c| c.key = key }
+  column = d[:column]&.to_sym
+  options = { format: fmt, prefix: d[:prefix], cipher: cipher }
+  options[:tweak] = d[:tweak] if d.key?(:tweak)
+  klass =
+    if d[:kind] == "code"
+      model(d[:table]) { has_code column, **options }
+    else
+      model(d[:table]) { has_public_id bits: d[:bits], **options }
+    end
+  tweak = d.key?(:tweak) ? d[:tweak] : (d[:kind] == "code" ? "#{d[:table]}.#{d[:column]}" : d[:table])
+  tweak = nil if tweak == false
+  encode = ->(id) { d[:kind] == "code" ? klass.generate_code(column, id) : klass.encode_public_id(id) }
+  largest = cipher == :ff1 ? fmt.max : 2**(d[:kind] == "code" ? fmt.bits : d[:bits]) - 1
+  ids = (d[:ids] || ([0, 1, 2, 3, 42, 1042, largest - 1, largest] + Array.new(4) { RNG.rand(largest + 1) })).select { |id| id <= largest }.uniq
+  pairs = ids.map { |id| [id.to_s, encode.call(id)] }
+  inputs = pairs.first(5).flat_map { |_, code| code_typed(code, d[:prefix], code[d[:prefix].length..]) }
+  inputs += [fmt.encode(fmt.max), d[:prefix] + fmt.encode(fmt.max), fmt.alphabet[-1] * fmt.code_length]
+  typed = inputs.uniq.map do |input|
+    if d[:kind] == "code"
+      normal = klass.normalize_code(column, input)
+      value = klass.code_sequence_value(column, input)
+      strict = normal == input ? value : nil
+      [input, normal, value&.to_s, strict&.to_s]
+    else
+      [input, klass.canonical_public_id(input), klass.decode_public_id(input)&.to_s, klass.decode_public_id(input, strict: true)&.to_s]
+    end
+  end
+  over = refused { encode.call(largest + 1) }
+  { kind: d[:kind], note: d[:note], key: key, tweak: tweak, prefix: d[:prefix], cipher: cipher.to_s, bits: d[:kind] == "public_id" ? d[:bits] : nil, format: description,
+    largest: largest.to_s, over: over, ids: pairs, typed: typed }
+end
+
 def codes_vectors
   phrase = "gfc64 test vectors: a fixed key, used nowhere"
   made_up = -> { RNG.bytes(32).unpack1("H*") }
@@ -495,42 +534,7 @@ def codes_vectors
     { kind: "code", table: "customers", column: "code", prefix: "", format: describe(preset: "base58", bits: 122) },
     { kind: "public_id", table: "customers", prefix: "", cipher: :ff1, bits: 64, format: describe(preset: "base58", bits: 24) }
   ]
-  cases = declarations.map do |d|
-    description, fmt = d[:format]
-    key = d[:key] || made_up.call
-    cipher = d[:cipher] || (d[:kind] == "code" ? :ff1 : :feistel)
-    GFC64.configure { |c| c.key = key }
-    column = d[:column]&.to_sym
-    options = { format: fmt, prefix: d[:prefix], cipher: cipher }
-    options[:tweak] = d[:tweak] if d.key?(:tweak)
-    klass =
-      if d[:kind] == "code"
-        model(d[:table]) { has_code column, **options }
-      else
-        model(d[:table]) { has_public_id bits: d[:bits], **options }
-      end
-    tweak = d.key?(:tweak) ? d[:tweak] : (d[:kind] == "code" ? "#{d[:table]}.#{d[:column]}" : d[:table])
-    tweak = nil if tweak == false
-    encode = ->(id) { d[:kind] == "code" ? klass.generate_code(column, id) : klass.encode_public_id(id) }
-    largest = cipher == :ff1 ? fmt.max : 2**(d[:kind] == "code" ? fmt.bits : d[:bits]) - 1
-    ids = (d[:ids] || ([0, 1, 2, 3, 42, 1042, largest - 1, largest] + Array.new(4) { RNG.rand(largest + 1) })).select { |id| id <= largest }.uniq
-    pairs = ids.map { |id| [id.to_s, encode.call(id)] }
-    inputs = pairs.first(5).flat_map { |_, code| code_typed(code, d[:prefix], code[d[:prefix].length..]) }
-    inputs += [fmt.encode(fmt.max), d[:prefix] + fmt.encode(fmt.max), fmt.alphabet[-1] * fmt.code_length]
-    typed = inputs.uniq.map do |input|
-      if d[:kind] == "code"
-        normal = klass.normalize_code(column, input)
-        value = klass.code_sequence_value(column, input)
-        strict = normal == input ? value : nil
-        [input, normal, value&.to_s, strict&.to_s]
-      else
-        [input, klass.canonical_public_id(input), klass.decode_public_id(input)&.to_s, klass.decode_public_id(input, strict: true)&.to_s]
-      end
-    end
-    over = refused { encode.call(largest + 1) }
-    { kind: d[:kind], note: d[:note], key: key, tweak: tweak, prefix: d[:prefix], cipher: cipher.to_s, bits: d[:kind] == "public_id" ? d[:bits] : nil, format: description,
-      largest: largest.to_s, over: over, ids: pairs, typed: typed }
-  end
+  cases = declarations.map { |d| code_case(d) }
 
   refusals = []
   good = made_up.call
@@ -589,9 +593,11 @@ def divergences
   }
 end
 
-write("feistel", feistel_vectors)
-write("ff1", ff1_vectors)
-write("format", format_vectors)
-write("keys", key_vectors)
-write("codes", codes_vectors)
-write("divergences", divergences)
+if __FILE__ == $PROGRAM_NAME
+  write("feistel", feistel_vectors)
+  write("ff1", ff1_vectors)
+  write("format", format_vectors)
+  write("keys", key_vectors)
+  write("codes", codes_vectors)
+  write("divergences", divergences)
+end

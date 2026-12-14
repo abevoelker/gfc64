@@ -27,7 +27,8 @@ ordinary auto-incrementing IDs and indexes.
 They all give the same results for the same key, so one app can make codes
 and another read them. The tests hold them to it: the Rust version has to
 match about 24,000 answers written by the Ruby version, and the SQL is
-compared with the Ruby version too.
+compared with the Ruby version too. [`compare/`](compare/) does it again with
+settings and keys picked at random.
 
 Each folder has its own README and changelog, and the Ruby and Rust packages
 have their own version numbers, which don't move together. Every version of

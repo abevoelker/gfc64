@@ -226,9 +226,10 @@ Kept as the gem has them, so that results stay the same:
   64-character alphabet with `-` in it, and the default separator) writes
   codes that it can't read back: the separator isn't dropped on input when
   the alphabet uses it. Choose a separator from outside the alphabet.
-- The prefix of a `Codes` or `CodeFormat` should not start with white space:
-  typed input is trimmed before the prefix is looked for, so such codes
-  don't read back.
+- The prefix of a `Codes` or `CodeFormat` should not start with white space,
+  and its alphabet should not contain any: typed input is trimmed before the
+  prefix is looked for, so a code with white space at either end doesn't read
+  back. (An `Alphabet` on its own doesn't trim.)
 
 What counts as a letter or digit of a prefix
 (read as optional punctuation around it, `INV-` typed as `inv`) is Rust's
