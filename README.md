@@ -21,7 +21,7 @@ ordinary auto-incrementing IDs and indexes.
 | Language | Folder | Package | |
 |---|---|---|---|
 | Ruby | [`ruby/`](ruby/) | [`gfc64` on RubyGems](https://rubygems.org/gems/gfc64) | the ciphers and formats, and Rails helpers |
-| Rust | [`rust/`](rust/) | `gfc64`, not on crates.io yet | the ciphers and formats |
+| Rust | [`rust/`](rust/) | [`gfc64` on crates.io](https://crates.io/crates/gfc64) | the ciphers and formats |
 | SQL (Postgres) | [`postgres/`](postgres/) | one file to run | FF1 with Crockford base32, and a trigger that fills in codes; experimental |
 
 They all give the same results for the same key, so one app can make codes
