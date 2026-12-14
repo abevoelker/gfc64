@@ -438,12 +438,11 @@ gfc.decrypt(fmt.decode("bgy8 lykj")) # => 1 (any case; O→0, I/L→1; spaces an
 
 ## Postgres (database-side codes)
 
-*Experimental.* `sql/gfc64_postgres.sql` (shipped with the gem) is the same
-FF1 and Crockford base32 in PL/pgSQL, plus a `BEFORE INSERT` trigger that
-fills a code column from the row's primary key. It gives exactly the codes
-`has_code` does, but for every insert path: `insert_all`, raw SQL, `COPY`,
-`psql`, other services. It needs only `pgcrypto`, so it runs on Amazon RDS
-and Aurora (no custom C extension).
+*Experimental.* The gem ships `sql/gfc64_postgres.sql`, the
+[Postgres version](https://github.com/abevoelker/gfc64/tree/master/postgres): the same FF1 and Crockford base32 in
+PL/pgSQL, plus a `BEFORE INSERT` trigger that fills a code column from the
+row's primary key. It gives exactly the codes `has_code` does, but for every
+insert path: `insert_all`, raw SQL, `COPY`, `psql`, other services.
 
 Use it when rows are inserted outside ActiveRecord callbacks. If everything
 goes through `create`/`save`, `has_code` alone is simpler and keeps the key
@@ -462,32 +461,13 @@ def up
 end
 ```
 
-```sql
--- once per environment, from the same GFC64_KEY the app uses (not in a migration file)
-INSERT INTO gfc64_keys VALUES ('default', decode('<the 64 hex characters>', 'hex'));
-```
+The third argument is the tweak, and must match the model's: `has_code`'s
+default is `"table.column"`. A code that's already set (by `has_code`, or by
+hand) is kept, so the two can run together.
 
-- **No race:** in a `BEFORE INSERT` trigger the id's default (`nextval`) has
-  already been applied, so the trigger encrypts the row's real id.
-- **Arguments:** column, key name, tweak, prefix, length, group size, and
-  the primary-key column (`id` by default). The tweak must match the
-  model's: `has_code`'s default is `"table.column"`. A code that's already
-  set (by `has_code`, or by hand) is kept, so the two can run together.
-- **Not yet in SQL:** `check: true` and lists of group sizes; the SQL
-  writes plain codes with one group size.
-- **Functions** for use in SQL: `gfc64_ff1(key, tweak, radix, length,
-  value, decrypting)`, `gfc64_crockford_encode(value, length, group)` and
-  `gfc64_crockford_decode(text, length)` (forgiving, NULL for anything that
-  isn't a code; it doesn't strip prefixes).
-- **Checked against the gem:** the spec suite (with `GFC64_PG_URL`) runs all
-  nine NIST FF1 samples in SQL and compares SQL codes with
-  `GFC64::FF1` + `Crockford32` and with the trigger's output.
-- **Speed:** roughly 0.5 ms per row in the trigger; fine for normal inserts,
-  minutes for millions of rows.
-- **The key lives in the database.** `gfc64_keys` is readable only by its
-  owner, and the trigger function reads it as `SECURITY DEFINER`, so the
-  app's role can insert but can't select the key. It's still in backups and
-  replicas, and readable by the owner role; that's the price of a trigger.
+The key has to be in the database too. [Its README](https://github.com/abevoelker/gfc64/tree/master/postgres) covers
+adding it, who can read it, the trigger's other arguments, and what the SQL
+doesn't do (`check: true`, lists of group sizes).
 
 ## Things to know
 

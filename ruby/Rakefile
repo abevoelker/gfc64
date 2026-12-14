@@ -3,4 +3,9 @@ require "rspec/core/rake_task"
 
 RSpec::Core::RakeTask.new(:spec)
 
+desc "Copy the Postgres version's SQL into the gem"
+task :sql do
+  cp "../postgres/gfc64_postgres.sql", "sql/gfc64_postgres.sql"
+end
+
 task :default => :spec

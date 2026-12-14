@@ -199,8 +199,7 @@ Not ported:
   `GFC64::ActiveRecord` mixin. `Codes` is the computation they share: key,
   tweak, format and prefix in; the code for an id, and back.
 - `has_public_id` without a format (the plain encrypted number): use `Gfc64`.
-- `ruby/sql/gfc64_postgres.sql` in the repository (FF1 and the trigger in
-  PL/pgSQL). It gives the gem's codes, so it gives this crate's too.
+- The [Postgres version](https://github.com/abevoelker/gfc64/tree/master/postgres) (FF1 and the trigger in PL/pgSQL). It gives the gem's codes, so it gives this crate's too.
 
 Narrower than the gem:
 

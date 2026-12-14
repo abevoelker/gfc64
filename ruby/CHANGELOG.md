@@ -12,6 +12,8 @@
 
 - The gem's source moved to the repository's `ruby/` folder. Nothing changes
   for apps that install the gem, or that point Bundler at the repository.
+- The Postgres SQL has its own folder in the repository, `postgres/`. The gem
+  still ships it as `sql/gfc64_postgres.sql`; only comments changed.
 
 ### Fixed
 

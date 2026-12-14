@@ -1,10 +1,10 @@
 -- gfc64 for Postgres: FF1 (NIST SP 800-38G) in PL/pgSQL on pgcrypto, Crockford
 -- base32, and an INSERT trigger that fills a code column from the row's
--- primary key. Produces the same codes as the gem (GFC64::FF1 +
--- GFC64::Format::Crockford32, and has_code's default tweak "table.column").
+-- primary key. Produces the same codes as the Ruby and Rust versions (FF1 with
+-- Crockford base32).
 --
 -- Needs only CREATE EXTENSION pgcrypto, so it runs on Amazon RDS / Aurora.
--- Experimental: see "Postgres (database-side codes)" in the README.
+-- Experimental: see https://github.com/abevoelker/gfc64/tree/master/postgres
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 

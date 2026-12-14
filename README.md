@@ -20,19 +20,24 @@ ordinary auto-incrementing IDs and indexes.
 
 | Language | Folder | Package | |
 |---|---|---|---|
-| Ruby | [`ruby/`](ruby/) | [`gfc64` on RubyGems](https://rubygems.org/gems/gfc64) | the ciphers and formats, Rails helpers, and an experimental Postgres version |
+| Ruby | [`ruby/`](ruby/) | [`gfc64` on RubyGems](https://rubygems.org/gems/gfc64) | the ciphers and formats, and Rails helpers |
 | Rust | [`rust/`](rust/) | `gfc64`, not on crates.io yet | the ciphers and formats |
+| SQL (Postgres) | [`postgres/`](postgres/) | one file to run | FF1 with Crockford base32, and a trigger that fills in codes; experimental |
 
-Both give the same results for the same key, so one app can make codes and
-another read them. The tests hold them to it: the Rust version has to match
-about 24,000 answers written by the Ruby version.
+They all give the same results for the same key, so one app can make codes
+and another read them. The tests hold them to it: the Rust version has to
+match about 24,000 answers written by the Ruby version, and the SQL is
+compared with the Ruby version too.
 
-Each folder has its own README, changelog and version number.
+Each folder has its own README and changelog, and the Ruby and Rust packages
+have their own version numbers, which don't move together. Every version of
+the Rust crate gives the same codes as the Ruby gem from 1.1.1 on; if that
+ever changes, both changelogs will say so.
 
 ## What's inside
 
 - **FF1**, the format-preserving cipher in [NIST SP 800-38G][sp800-38g].
-  Both versions pass all nine of NIST's FF1 sample vectors.
+  Every version passes all nine of NIST's FF1 sample vectors.
 - **A [generalized Feistel cipher][paper]** over 16 to 64-bit integers.
   It's faster than FF1, but hasn't been reviewed.
 - **Formats** for [Crockford base32][crockford], base58, digits or your own
