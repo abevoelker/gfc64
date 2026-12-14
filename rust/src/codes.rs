@@ -7,7 +7,7 @@ use crate::feistel::{Gfc64, MAX_BITS, MIN_BITS};
 use crate::ff1::Ff1;
 use crate::format::Alphabet;
 use crate::keys;
-use crate::proved::{Step, walk};
+use crate::proved::{self, Never, Step};
 
 /// A prefix and a format: how a code is written and read, with no cipher
 /// and no key. What the gem's `normalize_code` does to typed input.
@@ -264,6 +264,12 @@ impl CodesBuilder<'_> {
     }
 }
 
+impl From<Never> for Error {
+    fn from(never: Never) -> Self {
+        match never {}
+    }
+}
+
 /// One pass of FF1, for cycle walking.
 enum Pass<'a> {
     Encrypt(&'a Ff1),
@@ -306,39 +312,37 @@ impl Codes {
         }
     }
 
-    /// Walks a number through FF1 until the format can write the result.
-    fn walk(&self, number: u128, pass: Pass<'_>) -> Result<u128, Error> {
-        let max = self.written.format.max();
-        if number > max { Err(Error::OutOfRange { max }) } else { walk(&pass, max, number) }
-    }
-
     /// The cipher's step alone: the number an id becomes, before it is written as a code.
     pub fn encrypt(&self, id: u128) -> Result<u128, Error> {
-        match &self.cipher {
-            Cipher::Ff1(ff1) => self.walk(id, Pass::Encrypt(ff1)),
-            Cipher::Feistel(feistel) => {
-                let id = u64::try_from(id).map_err(|_| Error::OutOfRange { max: u128::from(feistel.max()) })?;
-                feistel.encrypt(id).map(u128::from)
-            }
-        }
+        let max = self.max();
+        let number = match &self.cipher {
+            Cipher::Ff1(ff1) => proved::convert(&Pass::Encrypt(ff1), max, id)?,
+            Cipher::Feistel(feistel) => proved::convert(&feistel.pass(false), max, id)?,
+        };
+        number.ok_or(Error::OutOfRange { max })
     }
 
     /// The cipher's step alone, back: the id that became this number.
     pub fn decrypt(&self, number: u128) -> Result<u128, Error> {
-        match &self.cipher {
-            Cipher::Ff1(ff1) => self.walk(number, Pass::Decrypt(ff1)),
-            Cipher::Feistel(feistel) => {
-                let number = u64::try_from(number).map_err(|_| Error::OutOfRange { max: u128::from(feistel.max()) })?;
-                feistel.decrypt(number).map(u128::from)
-            }
-        }
+        let max = self.max();
+        let id = match &self.cipher {
+            Cipher::Ff1(ff1) => proved::convert(&Pass::Decrypt(ff1), max, number)?,
+            Cipher::Feistel(feistel) => proved::convert(&feistel.pass(true), max, number)?,
+        };
+        id.ok_or(Error::OutOfRange { max })
     }
 
     /// The code for an id: encrypted, formatted, prefixed. The gem's
     /// `generate_code(column, id)` and `encode_public_id(id)`. An error
     /// above [`max`](Self::max).
     pub fn encode(&self, id: impl Into<u128>) -> Result<String, Error> {
-        self.written.write(self.encrypt(id.into())?)
+        let (max, format) = (self.max(), self.written.format.proved());
+        let code = match &self.cipher {
+            Cipher::Ff1(ff1) => proved::write_id(&Pass::Encrypt(ff1), max, format, id.into())?,
+            Cipher::Feistel(feistel) => proved::write_id(&feistel.pass(false), max, format, id.into())?,
+        };
+        let code: String = code.ok_or(Error::OutOfRange { max })?.into_iter().collect();
+        Ok(format!("{}{code}", self.written.prefix))
     }
 
     /// The id a code was made from, however the code was typed; `None`
@@ -349,7 +353,14 @@ impl Codes {
     /// permission to see it.
     #[must_use]
     pub fn decode(&self, typed: &str) -> Option<u128> {
-        self.written.candidates(typed).into_iter().find_map(|candidate| self.decrypt(self.written.format.decode(candidate).ok()?).ok())
+        let (max, format) = (self.max(), self.written.format.proved());
+        self.written.candidates(typed).into_iter().find_map(|candidate| {
+            let code: Vec<char> = candidate.chars().collect();
+            match &self.cipher {
+                Cipher::Ff1(ff1) => proved::read_id(&Pass::Decrypt(ff1), max, format, &code),
+                Cipher::Feistel(feistel) => proved::read_id(&feistel.pass(true), max, format, &code),
+            }
+        })
     }
 
     /// [`decode`](Self::decode), accepting only the exact form

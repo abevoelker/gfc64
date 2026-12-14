@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 
 use crate::error::Error;
 use crate::keys;
-use crate::proved::{RoundFunction, feistel_decrypt, feistel_encrypt};
+use crate::proved::{FeistelPass, RoundFunction, feistel_decrypt, feistel_encrypt};
 
 /// The narrowest width, in bits.
 pub const MIN_BITS: u32 = 16;
@@ -199,6 +199,11 @@ impl Gfc64 {
     #[must_use]
     pub fn max(&self) -> u64 {
         self.max
+    }
+
+    /// The cipher, or its way back, for the proved code.
+    pub(crate) fn pass(&self, back: bool) -> FeistelPass<'_, Self> {
+        FeistelPass { f: self, rounds: self.rounds(), half_bits: self.half_bits, back }
     }
 
     /// The number, when it is within the cipher's width.

@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-- The Feistel cipher's rounds, cycle walking, and the writing and reading of
-  codes (digits, the check character, groups and ignored characters) moved to
+- The Feistel cipher's rounds, cycle walking, building a format, writing and
+  reading codes, and the steps from an id to a code and back moved to
   `src/proved.rs`, which is translated to Lean and proved to match the model
   in the repository's `proofs/` folder. Results don't change.
+- The README says more of what a check character catches: swaps of characters
+  that aren't neighbours, too.
 - The README says that an alphabet for `Codes` shouldn't contain white space.
 
 ## 0.1.0 (2026-12-14)

@@ -14,4 +14,4 @@ path = ".."
 
 [[lean_lib]]
 name = "RustProofs"
-roots = ["Translated", "RustProofs", "RustFormat"]
+roots = ["Translated", "RustProofs", "RustFormat", "RustBuild", "RustCodes"]

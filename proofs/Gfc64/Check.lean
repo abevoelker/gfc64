@@ -25,6 +25,28 @@ def step (base poly sum d : Nat) : Nat := double base poly sum ^^^ d
 
 def damm (base poly : Nat) (ds : List Nat) : Nat := ds.foldl (step base poly) 0
 
+/-- `x` doubled `m` times. -/
+def doubled (base poly : Nat) : Nat → Nat → Nat
+  | 0, x => x
+  | m + 1, x => double base poly (doubled base poly m x)
+
+/-- How many doublings bring every digit back to itself. The check character catches a swap of two
+characters that are fewer places apart than this. -/
+def reach : Nat → Nat
+  | 4 => 3
+  | 8 => 7
+  | 16 => 15
+  | 32 => 31
+  | 64 => 63
+  | 128 => 127
+  | 256 => 51
+  | _ => 0
+
+/-- `y`, doubled 1 to `m` times, is never `x`. -/
+def avoids (base poly x : Nat) : Nat → Nat → Bool
+  | 0, _ => true
+  | m + 1, y => double base poly y != x && avoids base poly x m (double base poly y)
+
 /-- What the theorems need of a field. -/
 structure Field (base poly : Nat) : Prop where
   power : ∃ k, base = 2 ^ k
@@ -32,6 +54,7 @@ structure Field (base poly : Nat) : Prop where
   linear : ∀ x < base, ∀ y < base, double base poly (x ^^^ y) = double base poly x ^^^ double base poly y
   inj : ∀ x < base, double base poly x = 0 → x = 0
   fixed : ∀ x < base, double base poly x = x → x = 0
+  far : ∀ x < base, x ≠ 0 → avoids base poly x (reach base - 1) x = true
 
 theorem field {base poly : Nat} (h : polynomial base = some poly) : Field base poly := by
   unfold polynomial at h
@@ -40,7 +63,7 @@ theorem field {base poly : Nat} (h : polynomial base = some poly) : Field base p
        exact ⟨by first
                 | exact ⟨2, rfl⟩ | exact ⟨3, rfl⟩ | exact ⟨4, rfl⟩ | exact ⟨5, rfl⟩
                 | exact ⟨6, rfl⟩ | exact ⟨7, rfl⟩ | exact ⟨8, rfl⟩,
-              by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩)
+              by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩)
     | cases h
 
 variable {base poly : Nat}
@@ -121,5 +144,97 @@ theorem damm_swap (F : Field base poly) (xs ys : List Nat) (a b : Nat) (hx : ∀
     _ = (db ^^^ a) ^^^ (b ^^^ db) := by rw [h2]
     _ = a ^^^ b := by
         rw [Nat.xor_comm db a, Nat.xor_comm b db, Nat.xor_assoc, ← Nat.xor_assoc db db, Nat.xor_self, Nat.zero_xor]
+
+/-! ## Characters further apart -/
+
+theorem doubled_succ' (m x : Nat) : doubled base poly (m + 1) x = doubled base poly m (double base poly x) := by
+  induction m with
+  | zero => rfl
+  | succ m ih => exact congrArg (double base poly) ih
+
+theorem doubled_lt (F : Field base poly) (m : Nat) {x : Nat} (hx : x < base) : doubled base poly m x < base := by
+  induction m with
+  | zero => exact hx
+  | succ m ih => exact F.lt _ ih
+
+theorem doubled_xor (F : Field base poly) (m : Nat) {x y : Nat} (hx : x < base) (hy : y < base) :
+    doubled base poly m (x ^^^ y) = doubled base poly m x ^^^ doubled base poly m y := by
+  induction m with
+  | zero => rfl
+  | succ m ih => simp only [doubled, ih]; exact F.linear _ (doubled_lt F m hx) _ (doubled_lt F m hy)
+
+theorem avoids_doubled {x : Nat} (k y : Nat) (h : avoids base poly x k y = true) (m : Nat) (hm : m < k) :
+    doubled base poly (m + 1) y ≠ x := by
+  induction k generalizing y m with
+  | zero => omega
+  | succ k ih =>
+    simp only [avoids, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+    cases m with
+    | zero => exact h.1
+    | succ m => rw [doubled_succ']; exact ih _ h.2 m (by omega)
+
+/-- Doubled up to `reach - 1` times, no digit but zero is itself again. -/
+theorem doubled_fixed (F : Field base poly) {m x : Nat} (hm : m + 1 < reach base) (hx : x < base)
+    (h : doubled base poly (m + 1) x = x) : x = 0 :=
+  Decidable.byContradiction fun h0 => avoids_doubled _ _ (F.far x hx h0) m (by omega) h
+
+/-- A change in the running value, after more digits, is the change doubled once for each. -/
+theorem fold_xor (F : Field base poly) (ds : List Nat) (hds : ∀ d ∈ ds, d < base) (s e : Nat) (hs : s < base)
+    (he : e < base) :
+    ds.foldl (step base poly) (s ^^^ e) = ds.foldl (step base poly) s ^^^ doubled base poly ds.length e := by
+  induction ds generalizing s e with
+  | nil => rfl
+  | cons d ds ih =>
+    have hd := hds d (by simp)
+    have h1 : step base poly (s ^^^ e) d = step base poly s d ^^^ double base poly e := by
+      simp only [step, F.linear s hs e he]
+      rw [Nat.xor_assoc, Nat.xor_comm (double base poly e), ← Nat.xor_assoc]
+    simp only [List.foldl_cons, List.length_cons, h1]
+    rw [ih (fun x hx => hds x (by simp [hx])) _ _ (step_lt F hs hd) (F.lt e he), doubled_succ']
+
+/-- Two changes, `a` for `b` and further on `c` for `d`, go unnoticed only when they cancel out. -/
+theorem damm_two (F : Field base poly) (xs mid ys : List Nat) (a b c d : Nat) (hx : ∀ d ∈ xs, d < base)
+    (hm : ∀ d ∈ mid, d < base) (hy : ∀ d ∈ ys, d < base) (ha : a < base) (hb : b < base) (hc : c < base)
+    (hd : d < base)
+    (h : damm base poly (xs ++ a :: (mid ++ c :: ys)) = damm base poly (xs ++ b :: (mid ++ d :: ys))) :
+    doubled base poly (mid.length + 1) (a ^^^ b) = c ^^^ d := by
+  simp only [damm, List.foldl_append, List.foldl_cons] at h
+  have hs := F.lt _ (fold_lt F xs hx 0 (by omega))
+  have h1 := fold_inj F ys hy _ _ (step_lt F (fold_lt F mid hm _ (step_lt F (fold_lt F xs hx 0 (by omega)) ha)) hc)
+    (step_lt F (fold_lt F mid hm _ (step_lt F (fold_lt F xs hx 0 (by omega)) hb)) hd) h
+  generalize xs.foldl (step base poly) 0 = s at hs h1
+  have hmid := fold_lt F mid hm _ hs
+  unfold step at h1
+  change double base poly (mid.foldl (step base poly) _) ^^^ c = double base poly (mid.foldl (step base poly) _) ^^^ d at h1
+  rw [fold_xor F mid hm _ a hs ha, fold_xor F mid hm _ b hs hb, F.linear _ hmid _ (doubled_lt F _ ha),
+    F.linear _ hmid _ (doubled_lt F _ hb)] at h1
+  rw [doubled_xor F _ ha hb]
+  simp only [doubled]
+  generalize double base poly (doubled base poly mid.length a) = p at h1 ⊢
+  generalize double base poly (doubled base poly mid.length b) = q at h1 ⊢
+  generalize double base poly (mid.foldl (step base poly) _) = r at h1
+  have h2 : p ^^^ c = q ^^^ d := by
+    rw [Nat.xor_assoc, Nat.xor_assoc, Nat.xor_comm r, Nat.xor_comm r] at h1; exact xor_cancel h1
+  calc p ^^^ q = (p ^^^ c) ^^^ (c ^^^ q) := by
+        rw [Nat.xor_assoc, ← Nat.xor_assoc c c, Nat.xor_self, Nat.zero_xor]
+    _ = (q ^^^ d) ^^^ (c ^^^ q) := by rw [h2]
+    _ = c ^^^ d := by
+        rw [Nat.xor_comm q d, Nat.xor_comm c q, Nat.xor_assoc, ← Nat.xor_assoc q q, Nat.xor_self, Nat.zero_xor,
+          Nat.xor_comm]
+
+/-- Swapping two digits, with fewer than `reach - 1` others between them, changes the value (unless they are the same). -/
+theorem damm_apart (F : Field base poly) (xs mid ys : List Nat) (a b : Nat) (hx : ∀ d ∈ xs, d < base)
+    (hm : ∀ d ∈ mid, d < base) (hy : ∀ d ∈ ys, d < base) (ha : a < base) (hb : b < base)
+    (hfar : mid.length + 1 < reach base)
+    (h : damm base poly (xs ++ a :: (mid ++ b :: ys)) = damm base poly (xs ++ b :: (mid ++ a :: ys))) : a = b :=
+  xor_eq_zero (doubled_fixed F hfar (xor_lt F ha hb)
+    ((damm_two F xs mid ys a b b a hx hm hy ha hb hb ha h).trans (Nat.xor_comm b a)))
+
+/-- The same digit twice, mistyped as another one twice, changes the value, next to each other or as far apart. -/
+theorem damm_twin (F : Field base poly) (xs mid ys : List Nat) (a b : Nat) (hx : ∀ d ∈ xs, d < base)
+    (hm : ∀ d ∈ mid, d < base) (hy : ∀ d ∈ ys, d < base) (ha : a < base) (hb : b < base)
+    (hfar : mid.length + 1 < reach base)
+    (h : damm base poly (xs ++ a :: (mid ++ a :: ys)) = damm base poly (xs ++ b :: (mid ++ b :: ys))) : a = b :=
+  xor_eq_zero (doubled_fixed F hfar (xor_lt F ha hb) (damm_two F xs mid ys a b a b hx hm hy ha hb ha hb h))
 
 end Gfc64.Check

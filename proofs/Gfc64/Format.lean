@@ -469,6 +469,34 @@ theorem decode_single (S : f.Sound) {p : Nat} (hp : f.check = some p) (code typo
       (hlt d (by simp)) (hlt' e (by simp)) (fun hde => hab (by rw [hd, he, hde])) hr
     rw [this] at hr'; cases hr'
 
+/-- Two typed codes that differ in two places and are both valid: what their digits have in common. -/
+theorem decode_two (S : f.Sound) {p : Nat} (hp : f.check = some p) {code typo xs mid ys : List Char} {a b c d : Char}
+    (h1 : f.kept code = xs ++ a :: (mid ++ c :: ys)) (h2 : f.kept typo = xs ++ b :: (mid ++ d :: ys)) {n m}
+    (hn : f.decode code = some n) (hm : f.decode typo = some m) :
+    ∃ dx dm dy da db dc dd, (f.value a = some da ∧ f.value b = some db ∧ f.value c = some dc ∧ f.value d = some dd)
+      ∧ (∀ x ∈ dx, x < f.base) ∧ (∀ x ∈ dm, x < f.base) ∧ (∀ x ∈ dy, x < f.base) ∧ dm.length = mid.length
+      ∧ Check.damm f.base p (dx ++ da :: (dm ++ dc :: dy)) = Check.damm f.base p (dx ++ db :: (dm ++ dd :: dy)) := by
+  have len : ∀ {cs : List Char} {ds}, cs.mapM f.value = some ds → ds.length = cs.length := by
+    intro cs
+    induction cs with
+    | nil => intro ds h; simp at h; simp [h]
+    | cons c cs ih =>
+      intro ds h
+      simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+      obtain ⟨_, -, _, hrest, rfl⟩ := h
+      simp [ih hrest]
+  obtain ⟨ds, hds, -, hr⟩ := decode_digits S hn
+  obtain ⟨es, hes, -, hr'⟩ := decode_digits S hm
+  rw [h1] at hds; rw [h2] at hes
+  obtain ⟨dx, da, r, rfl, hx, ha, hr1⟩ := mapM_split hds
+  obtain ⟨dm, dc, dy, rfl, hmid, hc, hy⟩ := mapM_split hr1
+  obtain ⟨dx', db, r', rfl, hx', hb, hr2⟩ := mapM_split hes
+  obtain ⟨dm', dd, dy', rfl, hmid', hd, hy'⟩ := mapM_split hr2
+  rw [hx] at hx'; rw [hmid] at hmid'; rw [hy] at hy'
+  cases hx'; cases hmid'; cases hy'
+  exact ⟨dx, dm, dy, da, db, dc, dd, ⟨ha, hb, hc, hd⟩, mapM_lt S hx, mapM_lt S hmid, mapM_lt S hy, len hmid,
+    (read_damm hp hr).trans (read_damm hp hr').symm⟩
+
 /-- If a typed code is valid, it isn't with two neighbouring characters that count swapped, unless they read the same. -/
 theorem decode_swap (S : f.Sound) {p : Nat} (hp : f.check = some p) (code typo xs ys : List Char) (a b : Char)
     (ha : f.kept code = xs ++ a :: b :: ys) (hb : f.kept typo = xs ++ b :: a :: ys) (hab : f.value a ≠ f.value b) {n}
@@ -476,21 +504,39 @@ theorem decode_swap (S : f.Sound) {p : Nat} (hp : f.check = some p) (code typo x
   cases h' : f.decode typo with
   | none => rfl
   | some m =>
-    obtain ⟨ds, hds, hlt, hr⟩ := decode_digits S h
-    obtain ⟨es, hes, hlt', hr'⟩ := decode_digits S h'
-    rw [ha] at hds; rw [hb] at hes
-    obtain ⟨dx, d, r, rfl, hx, hd, hr1⟩ := mapM_split hds
-    obtain ⟨_, e, dy, rfl, h0, he, hy⟩ := mapM_split (xs := []) hr1
-    obtain ⟨dx', e', r', rfl, hx', he', hr2⟩ := mapM_split hes
-    obtain ⟨_, d', dy', rfl, h0', hd', hy'⟩ := mapM_split (xs := []) hr2
-    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h0 h0'
-    subst h0 h0'
-    rw [hx] at hx'; rw [hy] at hy'; rw [hd] at hd'; rw [he] at he'
-    cases hx'; cases hy'; cases hd'; cases he'
-    have := read_swap S hp dx dy d e (fun x hx => hlt x (by simp [hx])) (fun x hx => hlt x (by simp [hx]))
-      (hlt d (by simp)) (hlt e (by simp)) (fun hde => hab (by rw [hd, he, hde])) hr
-    simp only [List.nil_append] at hr'
-    rw [this] at hr'; cases hr'
+    obtain ⟨dx, dm, dy, da, db, _, _, ⟨h1, h2, h3, h4⟩, hx, -, hy, hl, hd⟩ := decode_two (mid := []) S hp ha hb h h'
+    cases dm with
+    | cons _ _ => cases hl
+    | nil =>
+      rw [h2] at h3; rw [h1] at h4; cases h3; cases h4
+      exact absurd (Check.damm_swap (S.field p hp) dx dy da db hx hy (S.value_lt _ _ h1) (S.value_lt _ _ h2) hd)
+        (fun e => hab (by rw [h1, h2, e]))
+
+/-- The same for two characters further apart, with fewer than `Check.reach - 1` others between them. -/
+theorem decode_apart (S : f.Sound) {p : Nat} (hp : f.check = some p) (code typo xs mid ys : List Char) (a b : Char)
+    (ha : f.kept code = xs ++ a :: (mid ++ b :: ys)) (hb : f.kept typo = xs ++ b :: (mid ++ a :: ys))
+    (hfar : mid.length + 1 < Check.reach f.base) (hab : f.value a ≠ f.value b) {n}
+    (h : f.decode code = some n) : f.decode typo = none := by
+  cases h' : f.decode typo with
+  | none => rfl
+  | some m =>
+    obtain ⟨dx, dm, dy, da, db, _, _, ⟨h1, h2, h3, h4⟩, hx, hm, hy, hl, hd⟩ := decode_two S hp ha hb h h'
+    rw [h2] at h3; rw [h1] at h4; cases h3; cases h4
+    exact absurd (Check.damm_apart (S.field p hp) dx dm dy da db hx hm hy (S.value_lt _ _ h1) (S.value_lt _ _ h2)
+      (by rw [hl]; exact hfar) hd) (fun e => hab (by rw [h1, h2, e]))
+
+/-- If a typed code is valid, it isn't with the same character in two places mistyped as another one in both. -/
+theorem decode_twin (S : f.Sound) {p : Nat} (hp : f.check = some p) (code typo xs mid ys : List Char) (a b : Char)
+    (ha : f.kept code = xs ++ a :: (mid ++ a :: ys)) (hb : f.kept typo = xs ++ b :: (mid ++ b :: ys))
+    (hfar : mid.length + 1 < Check.reach f.base) (hab : f.value a ≠ f.value b) {n}
+    (h : f.decode code = some n) : f.decode typo = none := by
+  cases h' : f.decode typo with
+  | none => rfl
+  | some m =>
+    obtain ⟨dx, dm, dy, da, db, _, _, ⟨h1, h2, h3, h4⟩, hx, hm, hy, hl, hd⟩ := decode_two S hp ha hb h h'
+    rw [h1] at h3; rw [h2] at h4; cases h3; cases h4
+    exact absurd (Check.damm_twin (S.field p hp) dx dm dy da db hx hm hy (S.value_lt _ _ h1) (S.value_lt _ _ h2)
+      (by rw [hl]; exact hfar) hd) (fun e => hab (by rw [h1, h2, e]))
 
 end Format
 end Gfc64

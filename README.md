@@ -37,7 +37,7 @@ ever changes, both changelogs will say so.
 
 [`proofs/`](proofs/) has machine-checked proofs, in Lean, that every ID's
 code reads back as that ID and no two IDs share one. They are about a model
-of the code; part of the Rust version is proved to match it.
+of the code; much of the Rust version is proved to match it.
 
 ## What's inside
 

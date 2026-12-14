@@ -92,8 +92,8 @@ fn main() -> Result<(), gfc64::Error> {
 ```
 
 A check character catches every single wrong character and every swap of two
-neighbouring characters, so an app can say "that code has a typo" without a
-lookup:
+neighbouring characters (with Crockford base32, of any two characters up to 30
+places apart), so an app can say "that code has a typo" without a lookup:
 
 ```rust
 use gfc64::{Alphabet, Error};

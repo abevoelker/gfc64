@@ -460,35 +460,35 @@ theorem write_groups_spec (chars : Slice Char) (groups : Slice Usize) (separator
 
 /-! ## Whole codes -/
 
-/-- The crate's `Layout` describes the model's format `f`. -/
-structure Matches {V : Type _} (inst : gfc64.proved.Values V) (layout : gfc64.proved.Layout V) (f : Gfc64.Format) :
-    Prop where
-  chars : layout.chars.val = f.chars
-  base : layout.base.val = f.base
-  max : layout.max.val = f.max
-  length : layout.length.val = f.length
-  groups : nums layout.groups.val = f.groups
-  separator : layout.separator.val = f.separator
-  ignore : layout.ignore.val = f.ignore
-  check : layout.check.map (·.val) = f.check
-  values : Looks inst layout.values f.value
-  /-- The longest code there could be fits in memory. -/
-  room : (f.length + 1) * (f.separator.length + 1) ≤ Usize.max
-
 theorem deref_val {α : Type _} (v : alloc.vec.Vec α) : (alloc.vec.Vec.deref v).val = v.val := by
   simp [alloc.vec.Vec.deref]
 
-variable {V : Type _} {inst : gfc64.proved.Values V} {layout : gfc64.proved.Layout V} {f : Gfc64.Format}
+/-- The crate's `Format` describes the model's format `f`. -/
+structure Matches {V : Type _} (inst : gfc64.proved.Values V) (format : gfc64.proved.Format V) (f : Gfc64.Format) :
+    Prop where
+  chars : format.chars.val = f.chars
+  base : format.base.val = f.base
+  max : format.max.val = f.max
+  length : format.length.val = f.length
+  groups : nums format.groups.val = f.groups
+  separator : format.separator.val = f.separator
+  ignore : format.ignore.val = f.ignore
+  check : format.check.map (·.val) = f.check
+  values : Looks inst format.values f.value
+  /-- The longest code there could be fits in memory. -/
+  room : (f.length + 1) * (f.separator.length + 1) ≤ Usize.max
+
+variable {V : Type _} {inst : gfc64.proved.Values V} {format : gfc64.proved.Format V} {f : Gfc64.Format}
 
 /-- The Rust `write_code` gives the model's code. -/
-theorem write_code_spec (S : f.Sound) (M : Matches inst layout f) (number : U128) :
-    gfc64.proved.write_code layout number ⦃ r => r.map (·.val) = f.encode number.val ⦄ := by
-  have hb : 0 < layout.base.val := by rw [M.base]; have := S.base; omega
+theorem write_code_spec (S : f.Sound) (M : Matches inst format f) (number : U128) :
+    gfc64.proved.write_code format number ⦃ r => r.map (·.val) = f.encode number.val ⦄ := by
+  have hb : 0 < format.base.val := by rw [M.base]; have := S.base; omega
   have hroom := M.room
   have hlen : f.length + 1 ≤ Usize.max := le_trans (Nat.le_mul_of_pos_right _ (by omega)) hroom
   have hlt := Gfc64.Format.digits_lt S number.val
   unfold gfc64.proved.write_code Gfc64.Format.encode
-  by_cases hbig : number > layout.max
+  by_cases hbig : number > format.max
   · have : number.val > f.max := by rw [← M.max]; scalar_tac
     rw [ite_eq_left hbig, ite_eq_left this]; simp
   · have : ¬ number.val > f.max := by rw [← M.max]; scalar_tac
@@ -500,7 +500,7 @@ theorem write_code_spec (S : f.Sound) (M : Matches inst layout f) (number : U128
     refine WP.spec_bind (Pₘ := fun q => q = alloc.vec.Vec.deref_mut zeros) (by simp) ?_
     rintro ⟨s0, back⟩ hq
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hq
-    step with write_digits_spec layout.base number zeros.slice layout.length hb
+    step with write_digits_spec format.base number zeros.slice format.length hb
       (by rw [Slice.length, hsl, ← List.length_map (f := fun x : U32 => x.val)]; exact le_of_eq (by rw [M.length]; exact hzn.symm))
       as ⟨ds, hds⟩
     rw [hsl, M.length, List.drop_eq_nil_of_le (le_of_eq hzn), List.append_nil, M.base] at hds
@@ -510,22 +510,24 @@ theorem write_code_spec (S : f.Sound) (M : Matches inst layout f) (number : U128
     rw [hback]
     unfold Gfc64.Format.digits at hlt ⊢
     have hck := M.check
-    cases hc : layout.check with
+    cases hc : format.check with
     | none =>
       rw [hc] at hck
       simp only [← hck, Option.map_none] at hlt ⊢
-      step with write_groups_spec layout.chars layout.groups layout.separator ds
-        (by rw [hds, M.chars]; exact hlt)
-        (by rw [hdl, M.separator]; exact le_trans (Nat.mul_le_mul_right _ (by omega)) hroom) as ⟨v, hv⟩
-      simp only [Option.map_some, hv, hds, M.chars, M.groups, M.separator]
+      have hdv : (alloc.vec.Vec.deref ⟨ds⟩ : Slice U32).val = ds.val := deref_val _
+      step with write_groups_spec (alloc.vec.Vec.deref format.chars) (alloc.vec.Vec.deref format.groups)
+        (alloc.vec.Vec.deref format.separator) (alloc.vec.Vec.deref ⟨ds⟩)
+        (by rw [hdv, hds, deref_val, M.chars]; exact hlt)
+        (by rw [hdv, hdl, deref_val, M.separator]; exact le_trans (Nat.mul_le_mul_right _ (by omega)) hroom) as ⟨v, hv⟩
+      simp only [Option.map_some, hv, hdv, hds, deref_val, M.chars, M.groups, M.separator]
     | some p =>
       rw [hc] at hck
       simp only [← hck, Option.map_some] at hlt ⊢
-      have F : Gfc64.Check.Field layout.base.val p.val := by rw [M.base]; exact S.field _ hck.symm
-      have htake : ds.val.take layout.length.val = ds.val := List.take_of_length_le (by rw [hdl, M.length])
-      step with damm_spec layout.base p ds layout.length F (by rw [Slice.length, hdl, M.length])
+      have F : Gfc64.Check.Field format.base.val p.val := by rw [M.base]; exact S.field _ hck.symm
+      have htake : ds.val.take format.length.val = ds.val := List.take_of_length_le (by rw [hdl, M.length])
+      step with damm_spec format.base p ds format.length F (by rw [Slice.length, hdl, M.length])
         (by rw [hds, M.base]; intro d hd; exact hlt d (List.mem_append_left _ hd)) as ⟨sum, hsum, hsl⟩
-      step with double_spec layout.base p sum F hsl as ⟨x, hx⟩
+      step with double_spec format.base p sum F hsl as ⟨x, hx⟩
       rw [htake, hds, M.base] at hsum
       rw [hsum, M.base] at hx
       step with alloc.vec.Vec.push_spec ⟨ds⟩ x (show ds.val.length < _ by omega) as ⟨all, hall⟩
@@ -533,10 +535,11 @@ theorem write_code_spec (S : f.Sound) (M : Matches inst layout f) (number : U128
           ++ [Gfc64.Check.double f.base p.val (Gfc64.Check.damm f.base p.val (toDigits f.base f.length number.val))] := by
         rw [hall, nums, List.map_append, ← nums, ← hx]; exact congrArg (· ++ _) hds
       have hal : all.val.length = f.length + 1 := by rw [hall, List.length_append]; exact congrArg (· + 1) hdl
-      step with write_groups_spec layout.chars layout.groups layout.separator (alloc.vec.Vec.deref all)
-        (by rw [deref_val, hnums, M.chars]; exact hlt)
-        (by rw [deref_val, hal, M.separator]; exact hroom) as ⟨v, hv⟩
-      have hv' := hv.trans (by rw [deref_val, hnums, M.chars, M.groups, M.separator])
+      step with write_groups_spec (alloc.vec.Vec.deref format.chars) (alloc.vec.Vec.deref format.groups)
+        (alloc.vec.Vec.deref format.separator) (alloc.vec.Vec.deref all)
+        (by rw [deref_val, deref_val, hnums, M.chars]; exact hlt)
+        (by rw [deref_val, deref_val, hal, M.separator]; exact hroom) as ⟨v, hv⟩
+      have hv' := hv.trans (by rw [deref_val, deref_val, deref_val, deref_val, hnums, M.chars, M.groups, M.separator])
       simp only [Option.map_some, hv']
 
 theorem mapM_length {g : Char → Option Nat} {cs : List Char} {ds} (h : cs.mapM g = some ds) :
@@ -553,38 +556,42 @@ def answer {E : Type _} : core.result.Result U128 E → Option Nat
   | .Ok n => some n.val
   | .Err _ => none
 
-theorem read_digits_answer (S : f.Sound) (M : Matches inst layout f) (digits : Slice U32)
+theorem read_digits_answer (S : f.Sound) (M : Matches inst format f) (digits : Slice U32)
     (hl : f.length ≤ digits.val.length) :
-    gfc64.proved.read_digits layout.base layout.max digits layout.length ⦃ r => r.map (·.val) =
+    gfc64.proved.read_digits format.base format.max digits format.length ⦃ r => r.map (·.val) =
       if ofDigits f.base ((nums digits.val).take f.length) ≤ f.max
         then some (ofDigits f.base ((nums digits.val).take f.length)) else none ⦄ := by
-  have h := read_digits_spec layout.base layout.max digits layout.length (by rw [M.base]; have := S.base; omega)
+  have h := read_digits_spec format.base format.max digits format.length (by rw [M.base]; have := S.base; omega)
     (by rw [Slice.length, M.length]; exact hl)
   simp only [nums, List.map_take] at h ⊢
   rw [M.length, M.max, M.base] at h
   exact h
 
 /-- The Rust `read_code` gives a number just when the model does, and the same one. -/
-theorem read_code_spec (S : f.Sound) (M : Matches inst layout f) (code : Slice Char) :
-    gfc64.proved.read_code inst layout code ⦃ r => answer r = f.decode code.val ⦄ := by
+theorem read_code_spec (S : f.Sound) (M : Matches inst format f) (code : Slice Char) :
+    gfc64.proved.read_code inst format code ⦃ r => answer r = f.decode code.val ⦄ := by
   have hroom := M.room
   have hlen : f.length + 1 ≤ Usize.max := le_trans (Nat.le_mul_of_pos_right _ (by omega)) hroom
   have hb : 0 < f.base := by have := S.base; omega
   have hll := M.length
   unfold gfc64.proved.read_code
   step with keep_spec as ⟨kept, hkept⟩
-  have hkept' : kept.val = f.kept code.val := by rw [hkept, M.ignore]; rfl
+  have hkept' : kept.val = f.kept code.val := by rw [hkept, deref_val, M.ignore]; rfl
   have hck := M.check
   unfold Gfc64.Format.decode
   simp only [← hkept']
-  cases hc : layout.check with
+  cases hc : format.check with
   | none =>
     rw [hc] at hck
     simp only [← hck, Option.map_none, Option.isSome_none, Bool.false_eq_true, ite_false, Nat.add_zero]
+    refine WP.spec_bind (Pₘ := fun q => q = (none, format.length)) (by simp) ?_
+    rintro ⟨check, expected⟩ hq
+    obtain ⟨rfl, hexp⟩ := Prod.mk.inj hq
     by_cases hl : kept.val.length = f.length
-    · have hl' : alloc.vec.Vec.len kept = layout.length := UScalar.eq_of_val_eq (by rw [hll, ← hl]; simp)
-      simp only [hl', hl, bne_self_eq_false, Bool.false_eq_true, ite_false, ne_eq, not_true_eq_false]
-      step with read_values_spec inst layout.values f.value M.values (alloc.vec.Vec.deref kept) as ⟨r, hr⟩
+    · have hl' : alloc.vec.Vec.len kept = expected := UScalar.eq_of_val_eq (by rw [hexp, hll, ← hl]; simp)
+      simp only [hl', hl, ne_eq, not_true_eq_false, ite_false]
+      refine (congrArg (fun x => x ⦃ _ ⦄) (ite_eq_right (by simp))).mpr ?_
+      step with read_values_spec inst format.values f.value M.values (alloc.vec.Vec.deref kept) as ⟨r, hr⟩
       cases r with
       | Err c =>
         have hr1 : kept.val.mapM f.value = none := by rw [← deref_val kept]; exact hr.1
@@ -600,18 +607,18 @@ theorem read_code_spec (S : f.Sound) (M : Matches inst layout f) (code : Slice C
           Option.isSome_none, Bool.false_eq_true, ite_false, true_and]
         rw [← ho]
         cases o <;> simp [answer]
-    · have hl' : alloc.vec.Vec.len kept ≠ layout.length := fun e => hl (by rw [← hll, ← e]; simp)
-      simp [hl', hl, answer]
+    · have hl' : alloc.vec.Vec.len kept ≠ expected := fun e => hl (by rw [← hll, ← hexp, ← e]; simp)
+      simp [hexp, hll, hl, answer]
   | some p =>
     rw [hc] at hck
     simp only [← hck, Option.map_some, Option.isSome_some, ite_true]
-    have F : Gfc64.Check.Field layout.base.val p.val := by rw [M.base]; exact S.field _ hck.symm
+    have F : Gfc64.Check.Field format.base.val p.val := by rw [M.base]; exact S.field _ hck.symm
     step as ⟨expected, hexp⟩
     rw [hll] at hexp
     by_cases hl : kept.val.length = f.length + 1
     · have hl' : alloc.vec.Vec.len kept = expected := UScalar.eq_of_val_eq (by rw [hexp, ← hl]; simp)
       simp only [hl', hl, bne_self_eq_false, Bool.false_eq_true, ite_false, ne_eq, not_true_eq_false]
-      step with read_values_spec inst layout.values f.value M.values (alloc.vec.Vec.deref kept) as ⟨r, hr⟩
+      step with read_values_spec inst format.values f.value M.values (alloc.vec.Vec.deref kept) as ⟨r, hr⟩
       cases r with
       | Err c =>
         have hr1 : kept.val.mapM f.value = none := by rw [← deref_val kept]; exact hr.1
@@ -620,8 +627,8 @@ theorem read_code_spec (S : f.Sound) (M : Matches inst layout f) (code : Slice C
         have hr1 : kept.val.mapM f.value = some (nums ds.val) := by rw [← deref_val kept]; exact hr
         have hdl : (nums ds.val).length = f.length + 1 := by rw [← hl]; exact mapM_length hr1
         have hdl' : ds.val.length = f.length + 1 := by rw [← hdl, nums, List.length_map]
-        have hlt : ∀ d ∈ nums ds.val, d < layout.base.val := by rw [M.base]; exact Gfc64.Format.mapM_lt S hr1
-        step with damm_spec layout.base p (alloc.vec.Vec.deref ds) expected F
+        have hlt : ∀ d ∈ nums ds.val, d < format.base.val := by rw [M.base]; exact Gfc64.Format.mapM_lt S hr1
+        step with damm_spec format.base p (alloc.vec.Vec.deref ds) expected F
           (by rw [Slice.length, deref_val, hexp, hdl']) (by rw [deref_val]; exact hlt) as ⟨sum, hsum, _⟩
         rw [deref_val, List.take_of_length_le (by rw [hexp, hdl']), M.base] at hsum
         simp only [hr1, Option.bind_some, Gfc64.Format.read, Gfc64.Format.passes, ← hck, Option.map_some,
@@ -642,10 +649,10 @@ theorem read_code_spec (S : f.Sound) (M : Matches inst layout f) (code : Slice C
       simp [hl', hl, answer]
 
 /-- Rust reads back every code it writes. -/
-theorem code_round_trip (S : f.Sound) (M : Matches inst layout f)
+theorem code_round_trip (S : f.Sound) (M : Matches inst format f)
     (hsep : ∀ c ∈ f.separator, f.ignore.contains c = true) (number : U128) (hn : number.val ≤ f.max) :
-    ∃ code, gfc64.proved.write_code layout number = ok (some code)
-      ∧ gfc64.proved.read_code inst layout (alloc.vec.Vec.deref code) = ok (.Ok number) := by
+    ∃ code, gfc64.proved.write_code format number = ok (some code)
+      ∧ gfc64.proved.read_code inst format (alloc.vec.Vec.deref code) = ok (.Ok number) := by
   obtain ⟨text, henc, hdec⟩ := Gfc64.Format.decode_encode S hsep number.val hn
   obtain ⟨o, ho, hw⟩ := answer_of (write_code_spec S M number)
   rw [henc] at hw
@@ -661,36 +668,53 @@ theorem code_round_trip (S : f.Sound) (M : Matches inst layout f)
       simp only [answer, Option.some.injEq] at ha
       exact ⟨code, ho, by rw [hr, UScalar.eq_of_val_eq ha]⟩
 
-theorem refused (S : f.Sound) (M : Matches inst layout f) (typo : Slice Char) (h : f.decode typo.val = none) :
-    ∃ e, gfc64.proved.read_code inst layout typo = ok (.Err e) := by
+theorem refused (S : f.Sound) (M : Matches inst format f) (typo : Slice Char) (h : f.decode typo.val = none) :
+    ∃ e, gfc64.proved.read_code inst format typo = ok (.Err e) := by
   obtain ⟨r, hr, ha⟩ := answer_of (read_code_spec S M typo)
   rw [h] at ha
   cases r with
   | Ok n => cases ha
   | Err e => exact ⟨e, hr⟩
 
-theorem accepted (S : f.Sound) (M : Matches inst layout f) (code : Slice Char) (n : U128)
-    (h : gfc64.proved.read_code inst layout code = ok (.Ok n)) : f.decode code.val = some n.val := by
+theorem accepted (S : f.Sound) (M : Matches inst format f) (code : Slice Char) (n : U128)
+    (h : gfc64.proved.read_code inst format code = ok (.Ok n)) : f.decode code.val = some n.val := by
   have := read_code_spec S M code
   simp only [h, WP.spec_ok, answer] at this
   exact this.symm
 
 /-- With a check character, Rust refuses a valid code with any one character that counts read as another. -/
-theorem code_single (S : f.Sound) (M : Matches inst layout f) {p : Nat} (hp : f.check = some p)
+theorem code_single (S : f.Sound) (M : Matches inst format f) {p : Nat} (hp : f.check = some p)
     (code typo : Slice Char) (xs ys : List Char) (a b : Char) (ha : f.kept code.val = xs ++ a :: ys)
     (hb : f.kept typo.val = xs ++ b :: ys) (hab : f.value a ≠ f.value b) (n : U128)
-    (h : gfc64.proved.read_code inst layout code = ok (.Ok n)) :
-    ∃ e, gfc64.proved.read_code inst layout typo = ok (.Err e) :=
+    (h : gfc64.proved.read_code inst format code = ok (.Ok n)) :
+    ∃ e, gfc64.proved.read_code inst format typo = ok (.Err e) :=
   refused S M typo (Gfc64.Format.decode_single S hp _ _ xs ys a b ha hb hab (accepted S M code n h))
 
 /-- And with two different neighbours swapped. -/
-theorem code_swap (S : f.Sound) (M : Matches inst layout f) {p : Nat} (hp : f.check = some p)
+theorem code_swap (S : f.Sound) (M : Matches inst format f) {p : Nat} (hp : f.check = some p)
     (code typo : Slice Char) (xs ys : List Char) (a b : Char) (ha : f.kept code.val = xs ++ a :: b :: ys)
     (hb : f.kept typo.val = xs ++ b :: a :: ys) (hab : f.value a ≠ f.value b) (n : U128)
-    (h : gfc64.proved.read_code inst layout code = ok (.Ok n)) :
-    ∃ e, gfc64.proved.read_code inst layout typo = ok (.Err e) :=
+    (h : gfc64.proved.read_code inst format code = ok (.Ok n)) :
+    ∃ e, gfc64.proved.read_code inst format typo = ok (.Err e) :=
   refused S M typo (Gfc64.Format.decode_swap S hp _ _ xs ys a b ha hb hab (accepted S M code n h))
 
+/-- And with two different characters swapped that are further apart, with fewer than `reach - 1` others between them. -/
+theorem code_apart (S : f.Sound) (M : Matches inst format f) {p : Nat} (hp : f.check = some p)
+    (code typo : Slice Char) (xs mid ys : List Char) (a b : Char) (ha : f.kept code.val = xs ++ a :: (mid ++ b :: ys))
+    (hb : f.kept typo.val = xs ++ b :: (mid ++ a :: ys)) (hfar : mid.length + 1 < Gfc64.Check.reach f.base)
+    (hab : f.value a ≠ f.value b) (n : U128) (h : gfc64.proved.read_code inst format code = ok (.Ok n)) :
+    ∃ e, gfc64.proved.read_code inst format typo = ok (.Err e) :=
+  refused S M typo (Gfc64.Format.decode_apart S hp _ _ xs mid ys a b ha hb hfar hab (accepted S M code n h))
+
+/-- And with the same character in two places mistyped as another one in both. -/
+theorem code_twin (S : f.Sound) (M : Matches inst format f) {p : Nat} (hp : f.check = some p)
+    (code typo : Slice Char) (xs mid ys : List Char) (a b : Char) (ha : f.kept code.val = xs ++ a :: (mid ++ a :: ys))
+    (hb : f.kept typo.val = xs ++ b :: (mid ++ b :: ys)) (hfar : mid.length + 1 < Gfc64.Check.reach f.base)
+    (hab : f.value a ≠ f.value b) (n : U128) (h : gfc64.proved.read_code inst format code = ok (.Ok n)) :
+    ∃ e, gfc64.proved.read_code inst format typo = ok (.Err e) :=
+  refused S M typo (Gfc64.Format.decode_twin S hp _ _ xs mid ys a b ha hb hfar hab (accepted S M code n h))
+
 #audit polynomial_spec damm_spec write_digits_spec read_digits_spec write_code_spec read_code_spec code_round_trip code_single code_swap
+  code_apart code_twin
 
 end RustProofs

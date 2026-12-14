@@ -412,8 +412,9 @@ gfc.decrypt(fmt.decode("bgy8 lykj")) # => 1 (any case; O→0, I/L→1; spaces an
 - `check: true` adds one check character, taken from the alphabet itself
   (for alphabets whose size is a power of two from 4 to 256, such as
   Crockford32). It catches every single wrong character and every swap of
-  two neighbouring characters, so an app can say "that code has a typo"
-  without a lookup. `decode` then raises `GFC64::Format::Alphabet::CheckError`
+  two neighbouring characters (with Crockford32, of any two characters up
+  to 30 places apart), so an app can say "that code has a typo" without a
+  lookup. `decode` then raises `GFC64::Format::Alphabet::CheckError`
   (an `ArgumentError`). The check is Damm's algorithm over GF(2^k), not
   Crockford's mod-37 check symbols (`*~$=U`), which are awkward in links
   and read aloud. `fmt.length` stays the data length (what FF1 needs);

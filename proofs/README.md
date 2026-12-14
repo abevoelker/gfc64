@@ -14,7 +14,16 @@ the ones a test tries.
 | Cycle walking (encrypting again until a number fits the format) always ends, and walking back gives the number it started from | `walk_complete` | [`Walk.lean`](Gfc64/Walk.lean) |
 | Every code reads back as its number, with any alphabet, grouping, aliases and check character that a format accepts | `Format.decode_encode`, `build_sound` | [`Format.lean`](Gfc64/Format.lean) |
 | A check character catches every single wrong character and every swap of two different neighbours, at any length | `Format.read_single`, `Format.read_swap`, and as typed, `Format.decode_single`, `Format.decode_swap` | [`Format.lean`](Gfc64/Format.lean), [`Check.lean`](Gfc64/Check.lean) |
+| It also catches every swap of two different characters further apart, and one character mistyped as another in two places (`AA` as `BB`), up to the distance below | `Format.decode_apart`, `Format.decode_twin` | the same |
 | All of it together: an ID's code reads back as that ID, and no two IDs share a code | `Codes.decode_encode`, `Codes.encode_injective` | [`Codes.lean`](Gfc64/Codes.lean) |
+
+That distance depends on the size of the alphabet (`Check.reach`). The two
+places have to be fewer than this many characters apart, separators not
+counted:
+
+| Alphabet | 4 | 8 | 16 | 32 | 64 | 128 | 256 |
+|---|---|---|---|---|---|---|---|
+| Fewer than | 3 | 7 | 15 | 31 | 63 | 127 | 51 |
 
 The theorems about codes need the separator to be made of characters outside
 the alphabet. A format whose alphabet uses its own separator can't read its
@@ -27,12 +36,12 @@ grouped codes back, which the READMEs also say.
   the theorems would hold with a bad one too.
 - **The Ruby and SQL code, and the rest of the Rust.** The proofs are about a
   model, written in Lean. For the Rust version's Feistel rounds, cycle
-  walking, and writing and reading of codes, [`rust/`](rust/) proves that the
-  crate's own source matches it.
-  For the rest, the model also runs: `vectors`
-  gives it real keys and compares it with the answers the Ruby version wrote
-  for the Rust version's tests, NIST's samples included, and
-  [`compare/`](../compare/) does the same with random settings.
+  walking, formats, and the steps from an id to a code and back,
+  [`rust/`](rust/) proves that the crate's own source matches it. For the
+  rest, the model also runs: `vectors` gives it real keys and compares it
+  with the answers the Ruby version wrote for the Rust version's tests,
+  NIST's samples included, and [`compare/`](../compare/) does the same with
+  random settings.
 - **Prefixes** (`INV-`), trimming what is typed, and the strict and canonical
   forms of codes.
 

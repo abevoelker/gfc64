@@ -1,9 +1,10 @@
 //! Numbers as short strings people can read and type, and back.
 
 use std::collections::HashMap;
+use std::fmt;
 
 use crate::error::Error;
-use crate::proved::{self, Layout, Misread, Values};
+use crate::proved::{self, Misread, Refused, Values};
 
 /// Douglas Crockford's base32: digits and capitals without I, L, O, U.
 pub const CROCKFORD32: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -33,19 +34,64 @@ pub const DECIMAL: &str = "0123456789";
 #[derive(Debug, Clone)]
 pub struct Alphabet {
     alphabet: String,
-    chars: Vec<char>,
-    base: u32,
     bits: u32,
-    length: usize,
-    max: u128,
-    case_sensitive: bool,
-    groups: Vec<usize>,
     separator: String,
-    separator_chars: Vec<char>,
-    ignore: Vec<char>,
+    /// The settings, as the proved code made them and takes them.
+    format: proved::Format<Table>,
+}
+
+/// What each character is worth, under what it folds to.
+#[derive(Debug, Clone)]
+pub(crate) struct Table {
+    case_sensitive: bool,
     values: HashMap<String, u32>,
-    /// The check character's polynomial, when codes end in one.
-    check: Option<u32>,
+}
+
+impl Table {
+    fn fold(&self, c: char) -> String {
+        if self.case_sensitive { c.to_string() } else { c.to_uppercase().collect() }
+    }
+}
+
+impl Values for Table {
+    fn value(&self, c: char) -> Option<u32> {
+        self.values.get(&self.fold(c)).copied()
+    }
+
+    fn set(&mut self, c: char, value: u32) {
+        self.values.insert(self.fold(c), value);
+    }
+}
+
+// Not derived, which would put them among what is proved.
+impl Clone for proved::Format<Table> {
+    fn clone(&self) -> Self {
+        let Self { chars, base, max, length, values, groups, separator, ignore, check } = self;
+        Self {
+            chars: chars.clone(),
+            base: *base,
+            max: *max,
+            length: *length,
+            values: values.clone(),
+            groups: groups.clone(),
+            separator: separator.clone(),
+            ignore: ignore.clone(),
+            check: *check,
+        }
+    }
+}
+
+impl fmt::Debug for proved::Format<Table> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Format")
+            .field("max", &self.max)
+            .field("length", &self.length)
+            .field("values", &self.values)
+            .field("groups", &self.groups)
+            .field("ignore", &self.ignore)
+            .field("check", &self.check)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The options of an [`Alphabet`]; made by [`Alphabet::builder`] and the
@@ -143,67 +189,21 @@ impl AlphabetBuilder {
     pub fn build(self) -> Result<Alphabet, Error> {
         let Self { alphabet, bits, length, case_sensitive, aliases, groups, separator, ignore, check } = self;
         let chars: Vec<char> = alphabet.chars().collect();
-        let distinct = chars.iter().enumerate().all(|(at, c)| !chars.iter().take(at).any(|earlier| earlier == c));
-        let base = u32::try_from(chars.len()).map_err(|_| Error::Alphabet)?;
-        if !distinct || base < 2 {
-            return Err(Error::Alphabet);
-        }
-        let (bits, length, max) = match (bits, length) {
-            (Some(bits), None) if bits > 0 => {
-                let max = match bits {
-                    128 => u128::MAX,
-                    narrower => 1_u128.checked_shl(narrower).and_then(|span| span.checked_sub(1)).ok_or(Error::TooWide)?,
-                };
-                // The fewest characters whose values go past max.
-                let length = (1..=bits).find(|length| u128::from(base).checked_pow(*length).is_none_or(|span| span > max)).unwrap_or(bits);
-                (bits, usize::try_from(length).map_err(|_| Error::TooWide)?, max)
-            }
-            (None, Some(length)) if length > 0 => {
-                let exponent = u32::try_from(length).map_err(|_| Error::TooWide)?;
-                let max = match u128::from(base).checked_pow(exponent) {
-                    Some(span) => span.saturating_sub(1),
-                    // Exactly 2^128 values still fit.
-                    None if base.is_power_of_two() && base.trailing_zeros().checked_mul(exponent) == Some(128) => u128::MAX,
-                    None => return Err(Error::TooWide),
-                };
-                (128_u32.saturating_sub(max.leading_zeros()), length, max)
-            }
-            (None | Some(_), None | Some(_)) => return Err(Error::Width),
-        };
-        let groups = match groups {
-            Some(sizes) if sizes.is_empty() || sizes.contains(&0) => return Err(Error::Group),
-            Some(sizes) => sizes,
-            None => Vec::new(),
-        };
-        let check = match check {
-            true => Some(proved::polynomial(base).ok_or(Error::CheckUnsupported(chars.len()))?),
-            false => None,
-        };
-
-        let fold = |c: char| if case_sensitive { c.to_string() } else { c.to_uppercase().collect() };
-        let mut values = HashMap::new();
-        for (value, c) in (0_u32..).zip(&chars) {
-            if values.insert(fold(*c), value).is_some() {
-                return Err(Error::AmbiguousCase(*c));
-            }
-        }
-        for (from, to) in aliases {
-            let value = *values.get(&fold(to)).ok_or(Error::AliasTarget(to))?;
-            let from_folded = fold(from);
-            if values.get(&from_folded).is_some_and(|already| *already != value) {
-                return Err(Error::AliasShadows(from));
-            }
-            values.insert(from_folded, value);
-        }
-
-        let mut dropped: Vec<char> = Vec::new();
-        for c in ignore.chars().chain(separator.chars()) {
-            if !chars.contains(&c) && !dropped.contains(&c) {
-                dropped.push(c);
-            }
-        }
-        let separator_chars = separator.chars().collect();
-        Ok(Alphabet { alphabet, chars, base, bits, length, max, case_sensitive, groups, separator, separator_chars, ignore: dropped, values, check })
+        let size = chars.len();
+        let options = proved::Options { chars, bits, length, aliases, groups, separator: separator.chars().collect(), ignore: ignore.chars().collect(), check };
+        let format = proved::build(options, Table { case_sensitive, values: HashMap::new() }).map_err(|refused| match refused {
+            Refused::Alphabet => Error::Alphabet,
+            Refused::Width => Error::Width,
+            Refused::TooWide => Error::TooWide,
+            Refused::Group => Error::Group,
+            Refused::Check => Error::CheckUnsupported(size),
+            Refused::AmbiguousCase(c) => Error::AmbiguousCase(c),
+            Refused::AliasTarget(c) => Error::AliasTarget(c),
+            Refused::AliasShadows(c) => Error::AliasShadows(c),
+        })?;
+        // The bits of the largest number: what was given, when that was the width.
+        let bits = 128_u32.saturating_sub(format.max.leading_zeros());
+        Ok(Alphabet { alphabet, bits, separator, format })
     }
 }
 
@@ -259,7 +259,7 @@ impl Alphabet {
     /// The alphabet's size: FF1's radix for these codes.
     #[must_use]
     pub fn radix(&self) -> u32 {
-        self.base
+        self.format.base
     }
 
     /// The width of the numbers in bits: what was given, or the bits of the largest value `length` characters hold.
@@ -271,25 +271,25 @@ impl Alphabet {
     /// Characters of a code that carry its number (not the check character or separators): FF1's length for these codes.
     #[must_use]
     pub fn length(&self) -> usize {
-        self.length
+        self.format.length
     }
 
     /// Characters in a code, counting the check character but not separators.
     #[must_use]
     pub fn code_length(&self) -> usize {
-        self.length.saturating_add(usize::from(self.check.is_some()))
+        self.format.length.saturating_add(usize::from(self.format.check.is_some()))
     }
 
     /// The largest value a code can hold.
     #[must_use]
     pub fn max(&self) -> u128 {
-        self.max
+        self.format.max
     }
 
     /// The group sizes on output; empty when codes aren't grouped.
     #[must_use]
     pub fn groups(&self) -> &[usize] {
-        &self.groups
+        &self.format.groups
     }
 
     /// What goes between groups.
@@ -301,33 +301,19 @@ impl Alphabet {
     /// Whether codes end in a check character.
     #[must_use]
     pub fn has_check(&self) -> bool {
-        self.check.is_some()
+        self.format.check.is_some()
     }
 
-    fn fold(&self, c: char) -> String {
-        if self.case_sensitive { c.to_string() } else { c.to_uppercase().collect() }
-    }
-
-    /// This format as the proved code takes it.
-    fn layout(&self) -> Layout<'_, Self> {
-        Layout {
-            chars: &self.chars,
-            base: self.base,
-            max: self.max,
-            length: self.length,
-            values: self,
-            groups: &self.groups,
-            separator: &self.separator_chars,
-            ignore: &self.ignore,
-            check: self.check,
-        }
+    /// The settings, for the proved code.
+    pub(crate) fn proved(&self) -> &proved::Format<Table> {
+        &self.format
     }
 
     /// The code for a number: fixed length, zero-padded, with the check
     /// character and separators this format has. An error above
     /// [`max`](Self::max).
     pub fn encode(&self, number: impl Into<u128>) -> Result<String, Error> {
-        let code = proved::write_code(&self.layout(), number.into()).ok_or(Error::OutOfRange { max: self.max })?;
+        let code = proved::write_code(&self.format, number.into()).ok_or(Error::OutOfRange { max: self.max() })?;
         Ok(code.into_iter().collect())
     }
 
@@ -339,11 +325,11 @@ impl Alphabet {
     /// past [`max`](Self::max) ([`Error::OutOfRange`]).
     pub fn decode(&self, code: &str) -> Result<u128, Error> {
         let typed: Vec<char> = code.chars().collect();
-        proved::read_code(&self.layout(), &typed).map_err(|misread| match misread {
+        proved::read_code(&self.format, &typed).map_err(|misread| match misread {
             Misread::Length(got) => Error::CodeLength { expected: self.code_length(), got },
             Misread::Character(c) => Error::InvalidCharacter(c),
             Misread::Check => Error::Check,
-            Misread::TooLarge => Error::OutOfRange { max: self.max },
+            Misread::TooLarge => Error::OutOfRange { max: self.max() },
         })
     }
 
@@ -381,11 +367,5 @@ impl Alphabet {
     #[must_use]
     pub fn is_valid_strict(&self, code: &str) -> bool {
         self.decode_strict(code).is_ok()
-    }
-}
-
-impl Values for Alphabet {
-    fn value(&self, c: char) -> Option<u32> {
-        self.values.get(&self.fold(c)).copied()
     }
 }
